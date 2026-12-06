@@ -95,16 +95,25 @@ export async function requestLlmClassification(
     // Foundation-Sec is served through the configured Ollama-compatible chat API.
     const endpoint = new URL('/api/chat', `${env.OLLAMA_BASE_URL.replace(/\/$/, '')}/`);
 
-    // Send only the event evidence needed for final review and cap its size.
+    // Send nine evidence groups and cap the text at 30,000 characters.
     const evidence = JSON.stringify({
+      // Normalized security family; the LLM must preserve this category.
       eventFamily: event.event_family,
+      // Specific security action being reviewed.
       eventType: event.event_type,
+      // Time used to interpret the order of surrounding activity.
       occurredAt: event.occurred_at.toISOString(),
+      // Account associated with the activity, when available.
       account: event.account_identifier,
+      // Network address that initiated the activity.
       sourceIp: event.source_ip,
+      // Host or device associated with the event.
       device: event.device_identifier,
+      // Severity assigned during normalization.
       severity: event.severity,
+      // The same 14 past-only 1/5/15/60-minute features sent to ML.
       temporalContext: temporalContext ?? null,
+      // Complete original Wazuh evidence; its internal fields vary by event.
       rawWazuhEvent: rawPayload(event),
     }).slice(0, 30_000);
     const response = await fetch(endpoint, {
