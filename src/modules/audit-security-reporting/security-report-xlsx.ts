@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { PNG } from 'pngjs';
+import { formatVietnamDate, formatVietnamDateTime } from '../../common/utils/date-time.js';
 import { reportExportsRepository } from './report-exports.repository.js';
 import type { ExportReportRequest } from './dto/export-security-reports.dto.js';
 
@@ -46,19 +47,6 @@ function thinBorder(): Partial<ExcelJS.Borders> {
     left: { style: 'thin', color: { argb: border } },
     right: { style: 'thin', color: { argb: border } },
   };
-}
-
-function formatLocal(value: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    timeZone: 'Asia/Ho_Chi_Minh',
-    hour12: false,
-  }).format(new Date(value));
 }
 
 function drawSegment(
@@ -284,7 +272,7 @@ export async function renderSecurityReportXlsx(
       r.risk_assessments[0]?.control_effectiveness !== undefined
         ? `${String(r.risk_assessments[0].control_effectiveness)}%`
         : 'N/A',
-      r.created_at.toISOString().slice(0, 10),
+      formatVietnamDate(r.created_at),
     ]);
   } else if (reportType === 'INCIDENT') {
     headers = [
@@ -305,8 +293,8 @@ export async function renderSecurityReportXlsx(
       sanitizeCell(inc.severity),
       sanitizeCell(inc.status),
       sanitizeCell(inc.users_incidents_created_byTousers?.full_name || 'System / Auto-Detected'),
-      inc.detected_at ? inc.detected_at.toISOString().slice(0, 16).replace('T', ' ') : 'N/A',
-      inc.created_at.toISOString().slice(0, 10),
+      inc.detected_at ? formatVietnamDateTime(inc.detected_at) : 'N/A',
+      formatVietnamDate(inc.created_at),
     ]);
   } else {
     headers = ['Metric / Indicator', 'Current Value', 'Evaluation Assessment', 'Standard Benchmark'];
@@ -376,7 +364,7 @@ export async function renderSecurityReportXlsx(
     ['Export ID', item.id],
     ['Report type', reportType],
     ['Generated at (UTC)', item.created_at.toISOString()],
-    ['Generated at (local)', formatLocal(item.created_at.toISOString())],
+    ['Generated at (local)', formatVietnamDateTime(item.created_at)],
     ['Exported by', item.users.full_name],
     ['Exporter role', item.users.role],
     ['Classification', 'CONFIDENTIAL / RESTRICTED'],
