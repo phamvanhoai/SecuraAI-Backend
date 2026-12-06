@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import { formatVietnamDate, formatVietnamDateTime } from '../../common/utils/date-time.js';
 import { reportExportsRepository } from './report-exports.repository.js';
 import type { ExportReportRequest } from './dto/export-security-reports.dto.js';
 
@@ -11,19 +12,6 @@ const blue = '#1769F6';
 const navy = '#101B3F';
 const muted = '#60708F';
 const border = '#DFE6F2';
-
-function formatLocal(value: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    timeZone: 'Asia/Ho_Chi_Minh',
-    hour12: false,
-  }).format(new Date(value));
-}
 
 function drawHeader(doc: PDFKit.PDFDocument): void {
   // Brand icon with shield
@@ -177,7 +165,7 @@ export async function renderSecurityReportPdf(
     [
       ['Export ID', item.id],
       ['Generated at (UTC)', item.created_at.toISOString()],
-      ['Generated at (local)', `${formatLocal(item.created_at.toISOString())} Asia/Ho_Chi_Minh`],
+      ['Generated at (local)', `${formatVietnamDateTime(item.created_at)} Asia/Ho_Chi_Minh`],
       ['Display time zone', 'Asia/Ho_Chi_Minh'],
       ['Record count', String(recordCount)],
       ['Exported by', item.users?.full_name ?? 'Unknown'],
@@ -336,7 +324,7 @@ export async function renderSecurityReportPdf(
           r.status,
           inherent,
           residual,
-          r.created_at.toISOString().slice(0, 10),
+          formatVietnamDate(r.created_at),
         ];
 
         const bg = rIndex % 2 === 1 ? '#F8FAFD' : '#FFFFFF';
@@ -396,9 +384,7 @@ export async function renderSecurityReportPdf(
         }
 
         const handlerName = inc.users_incidents_created_byTousers?.full_name ?? 'System / Auto';
-        const detectedStr = inc.detected_at
-          ? inc.detected_at.toISOString().slice(0, 16).replace('T', ' ')
-          : 'N/A';
+        const detectedStr = inc.detected_at ? formatVietnamDateTime(inc.detected_at) : 'N/A';
 
         const row = [
           inc.incident_code,
