@@ -44,56 +44,7 @@ export const authRepository = {
     return prisma.users.findUnique({ where: { email }, select: authUserSelect });
   },
 
-  findForGoogleLogin(email: string, googleSubject: string) {
-    return prisma.users.findFirst({
-      where: { OR: [{ google_subject: googleSubject }, { email }] },
-      select: { id: true, email: true, role: true, status: true, google_subject: true },
-    });
-  },
-
-  createGoogleSession(
-    userId: string,
-    googleSubject: string,
-    refreshTokenHash: string,
-    expiresAt: Date,
-  ) {
-    return prisma.$transaction(async (database) => {
-      await database.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
-      const user = await database.users.findUnique({
-        where: { id: userId },
-        select: {
-          id: true,
-          role: true,
-          status: true,
-          google_subject: true,
-          password_changed_at: true,
-        },
-      });
-      if (
-        !user ||
-        user.status !== 'ACTIVE' ||
-        (user.google_subject !== null && user.google_subject !== googleSubject)
-      ) {
-        return null;
-      }
-      await database.users.update({
-        where: { id: user.id },
-        data: { google_subject: googleSubject, last_login_at: new Date(), updated_at: new Date() },
-        select: { id: true },
-      });
-      await database.auth_sessions.create({
-        data: { user_id: user.id, refresh_token_hash: refreshTokenHash, expires_at: expiresAt },
-        select: { id: true },
-      });
-      await recordAuthAudit(database, user.id, 'USER_LOGGED_IN');
-      return {
-        id: user.id,
-        role: user.role,
-        passwordChangedAt: user.password_changed_at?.getTime() ?? 0,
-      };
-    });
-  },
-
+  // Lock user row, save refresh token hash to auth_sessions, update last_login_at, and write audit log.
   createSession(
     userId: string,
     expectedPasswordHash: string,
@@ -101,6 +52,7 @@ export const authRepository = {
     expiresAt: Date,
   ) {
     return prisma.$transaction(async (database) => {
+      // Lock the user row to prevent concurrent login or password conflicts.
       await database.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
       const user = await database.users.findUnique({
         where: { id: userId },
@@ -115,15 +67,18 @@ export const authRepository = {
       if (!user || user.status !== 'ACTIVE' || user.password_hash !== expectedPasswordHash) {
         return null;
       }
+      // Save new refresh token hash to auth_sessions table.
       await database.auth_sessions.create({
         data: { user_id: user.id, refresh_token_hash: refreshTokenHash, expires_at: expiresAt },
         select: { id: true },
       });
+      // Update user's last_login_at timestamp in users table.
       await database.users.update({
         where: { id: user.id },
         data: { last_login_at: new Date() },
         select: { id: true },
       });
+      // Write USER_LOGGED_IN event to audit_logs table.
       await recordAuthAudit(database, user.id, 'USER_LOGGED_IN');
       return {
         id: user.id,
@@ -186,6 +141,7 @@ export const authRepository = {
     );
   },
 
+  // Find session by hashed token, set revoked_at (preserve record), and write USER_LOGGED_OUT audit.
   async revokeSession(refreshTokenHash: string): Promise<void> {
     await prisma.$transaction(async (database) => {
       const session = await database.auth_sessions.findFirst({
@@ -193,6 +149,7 @@ export const authRepository = {
         select: { id: true, user_id: true },
       });
       if (!session) return;
+      // Mark session as revoked instead of deleting it for auditability.
       const revoked = await database.auth_sessions.updateMany({
         where: { id: session.id, revoked_at: null },
         data: { revoked_at: new Date() },
@@ -208,12 +165,14 @@ export const authRepository = {
     });
   },
 
+  // Clean up old reset tokens, insert new hashed token into password_reset_tokens, and write audit.
   async createPasswordResetToken(input: {
     userId: string;
     tokenHash: string;
     expiresAt: Date;
   }): Promise<void> {
     await prisma.$transaction(async (database) => {
+      // Delete expired, used, or previous unused reset tokens for this user.
       await database.password_reset_tokens.deleteMany({
         where: {
           OR: [{ used_at: { not: null } }, { expires_at: { lte: new Date() } }],
@@ -222,6 +181,7 @@ export const authRepository = {
       await database.password_reset_tokens.deleteMany({
         where: { user_id: input.userId, used_at: null },
       });
+      // Save new hashed reset token to password_reset_tokens table.
       await database.password_reset_tokens.create({
         data: {
           user_id: input.userId,
@@ -238,6 +198,7 @@ export const authRepository = {
     await prisma.password_reset_tokens.deleteMany({ where: { token_hash: tokenHash } });
   },
 
+  // Check if the hashed OTP exists in password_reset_tokens, is unused, and has not expired.
   async isPasswordResetTokenValid(tokenHash: string): Promise<boolean> {
     const token = await prisma.password_reset_tokens.findFirst({
       where: {
@@ -251,6 +212,7 @@ export const authRepository = {
     return token !== null;
   },
 
+  // Atomically mark OTP as used, update password_hash + password_changed_at, revoke all auth_sessions, and write audit.
   consumePasswordResetToken(tokenHash: string, passwordHash: string) {
     return prisma.$transaction(async (database) => {
       const token = await database.password_reset_tokens.findUnique({
@@ -259,12 +221,14 @@ export const authRepository = {
       });
       if (!token || token.used_at || token.expires_at <= new Date()) return false;
 
+      // Mark reset token as used atomically to prevent reuse.
       const claimed = await database.password_reset_tokens.updateMany({
         where: { id: token.id, used_at: null, expires_at: { gt: new Date() } },
         data: { used_at: new Date() },
       });
       if (claimed.count !== 1) return false;
 
+      // Update user's password_hash and password_changed_at in users table.
       const updated = await database.users.updateMany({
         where: { id: token.user_id, status: 'ACTIVE' },
         data: {
@@ -275,6 +239,7 @@ export const authRepository = {
       });
       if (updated.count !== 1) return false;
 
+      // Revoke all active refresh tokens in auth_sessions so old sessions must log in again.
       await database.auth_sessions.updateMany({
         where: { user_id: token.user_id, revoked_at: null },
         data: { revoked_at: new Date() },
@@ -291,9 +256,11 @@ export const authRepository = {
     });
   },
 
+  // Lock user row, update password_hash + password_changed_at, revoke all auth_sessions, and write PASSWORD_CHANGED audit.
   changePassword(userId: string, expectedPasswordHash: string, passwordHash: string) {
     return prisma.$transaction(
       async (database) => {
+        // Lock user row to prevent concurrent password updates.
         await database.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
         const user = await database.users.findUnique({
           where: { id: userId },
@@ -302,6 +269,7 @@ export const authRepository = {
         if (!user || user.status !== 'ACTIVE' || user.password_hash !== expectedPasswordHash)
           return false;
 
+        // Update password_hash and password_changed_at (invalidates existing access tokens).
         await database.users.update({
           where: { id: userId },
           data: {
@@ -311,6 +279,7 @@ export const authRepository = {
           },
           select: { id: true },
         });
+        // Revoke all active refresh tokens in auth_sessions table.
         await database.auth_sessions.updateMany({
           where: { user_id: userId, revoked_at: null },
           data: { revoked_at: new Date() },

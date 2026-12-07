@@ -43,23 +43,6 @@ function mapGovernancePolicyItem(record: GovernancePolicyWithUsers): EventGovern
   };
 }
 
-async function requireGovernanceViewer(userId: string) {
-  const actor = await eventGovernanceRepository.findActorUser(userId);
-  if (!actor || actor.status !== 'ACTIVE') {
-    throw new AppError(401, 'UNAUTHORIZED', 'Invalid or inactive user session');
-  }
-
-  if (actor.role !== 'ADMIN' && actor.role !== 'SECURITY_OFFICER') {
-    throw new AppError(
-      403,
-      'FORBIDDEN',
-      'Event data governance policy access is restricted to Administrators and Security Officers',
-    );
-  }
-
-  return actor;
-}
-
 async function requireGovernanceAdmin(userId: string) {
   const actor = await eventGovernanceRepository.findActorUser(userId);
   if (!actor || actor.status !== 'ACTIVE') {
@@ -70,7 +53,7 @@ async function requireGovernanceAdmin(userId: string) {
     throw new AppError(
       403,
       'FORBIDDEN',
-      'Only System Administrators can configure or update event data governance policies',
+      'Only System Administrators can access or configure event data governance policies',
     );
   }
 
@@ -82,7 +65,7 @@ export const eventGovernanceService = {
     userId: string,
     query: ListEventGovernancePoliciesQuery,
   ): Promise<PaginatedEventGovernancePoliciesDto> {
-    await requireGovernanceViewer(userId);
+    await requireGovernanceAdmin(userId);
 
     const [records, totalItems] = await Promise.all([
       eventGovernanceRepository.findMany(query),
@@ -104,7 +87,7 @@ export const eventGovernanceService = {
   },
 
   async getPolicyDetail(userId: string, id: string): Promise<EventGovernancePolicyDto> {
-    await requireGovernanceViewer(userId);
+    await requireGovernanceAdmin(userId);
 
     const record = await eventGovernanceRepository.findById(id);
     if (!record) {
@@ -168,7 +151,7 @@ export const eventGovernanceService = {
   },
 
   async getLifecycleSummary(userId: string): Promise<EventGovernanceLifecycleSummaryDto> {
-    await requireGovernanceViewer(userId);
+    await requireGovernanceAdmin(userId);
 
     const [activePolicies, totalCount] = await Promise.all([
       eventGovernanceRepository.findAllActive(),

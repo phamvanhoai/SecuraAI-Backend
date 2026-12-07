@@ -63,13 +63,17 @@ const samplePolicyDto = {
   updatedAt: '2026-10-01T08:00:00.000Z',
 };
 
+function mockActorRole(role: 'ADMIN' | 'SECURITY_OFFICER'): void {
+  vi.mocked(prisma.users.findUnique).mockResolvedValue({
+    role,
+    status: 'ACTIVE',
+  } as never);
+}
+
 describe('Event Governance HTTP endpoints', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(prisma.users.findUnique).mockResolvedValue({
-      role: 'ADMIN',
-      status: 'ACTIVE',
-    } as any);
+    mockActorRole('ADMIN');
   });
 
   describe('GET /api/v1/event-governance/policies', () => {
@@ -79,10 +83,7 @@ describe('Event Governance HTTP endpoints', () => {
     });
 
     it('returns 403 when user is not ADMIN', async () => {
-      vi.mocked(prisma.users.findUnique).mockResolvedValue({
-        role: 'SECURITY_OFFICER',
-        status: 'ACTIVE',
-      } as any);
+      mockActorRole('SECURITY_OFFICER');
 
       const res = await request(app)
         .get('/api/v1/event-governance/policies')
@@ -131,6 +132,16 @@ describe('Event Governance HTTP endpoints', () => {
       expect(res.status).toBe(401);
     });
 
+    it('returns 403 when user is not ADMIN', async () => {
+      mockActorRole('SECURITY_OFFICER');
+
+      const res = await request(app)
+        .get('/api/v1/event-governance/policies/summary')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(403);
+    });
+
     it('returns lifecycle summary metrics for authenticated user', async () => {
       vi.mocked(eventGovernanceService.getLifecycleSummary).mockResolvedValue({
         totalPolicies: 3,
@@ -160,6 +171,16 @@ describe('Event Governance HTTP endpoints', () => {
     it('requires authentication', async () => {
       const res = await request(app).get(`/api/v1/event-governance/policies/${samplePolicyId}`);
       expect(res.status).toBe(401);
+    });
+
+    it('returns 403 when user is not ADMIN', async () => {
+      mockActorRole('SECURITY_OFFICER');
+
+      const res = await request(app)
+        .get(`/api/v1/event-governance/policies/${samplePolicyId}`)
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(403);
     });
 
     it('returns policy detail for valid id', async () => {
@@ -203,6 +224,17 @@ describe('Event Governance HTTP endpoints', () => {
         .send({ retentionDays: 180 });
 
       expect(res.status).toBe(401);
+    });
+
+    it('returns 403 when user is not ADMIN', async () => {
+      mockActorRole('SECURITY_OFFICER');
+
+      const res = await request(app)
+        .patch(`/api/v1/event-governance/policies/${samplePolicyId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ retentionDays: 180 });
+
+      expect(res.status).toBe(403);
     });
 
     it('updates policy settings for authenticated administrator', async () => {

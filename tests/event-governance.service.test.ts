@@ -103,23 +103,25 @@ describe('event governance service', () => {
       });
     });
 
-    it('allows Security Officer role', async () => {
+    it('rejects Security Officer role with 403', async () => {
       vi.mocked(eventGovernanceRepository.findActorUser).mockResolvedValue({
-        id: adminUserId,
+        id: 'officer-id',
         full_name: 'Security Officer',
         email: 'officer@securaai.internal',
         role: 'SECURITY_OFFICER',
         status: 'ACTIVE',
       });
 
-      const result = await eventGovernanceService.listPolicies(adminUserId, {
-        page: 1,
-        limit: 20,
-        sortBy: 'createdAt',
-        sortOrder: 'desc',
+      await expect(
+        eventGovernanceService.listPolicies('officer-id', {
+          page: 1,
+          limit: 20,
+          sortBy: 'createdAt',
+          sortOrder: 'desc',
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 403,
       });
-
-      expect(result.items).toHaveLength(1);
     });
 
     it('rejects Executive role with 403', async () => {
@@ -186,6 +188,22 @@ describe('event governance service', () => {
         statusCode: 404,
       });
     });
+
+    it('rejects Security Officer role with 403', async () => {
+      vi.mocked(eventGovernanceRepository.findActorUser).mockResolvedValue({
+        id: 'officer-id',
+        full_name: 'Security Officer',
+        email: 'officer@securaai.internal',
+        role: 'SECURITY_OFFICER',
+        status: 'ACTIVE',
+      });
+
+      await expect(
+        eventGovernanceService.getPolicyDetail('officer-id', samplePolicyId),
+      ).rejects.toMatchObject({
+        statusCode: 403,
+      });
+    });
   });
 
   describe('getLifecycleSummary', () => {
@@ -202,6 +220,20 @@ describe('event governance service', () => {
         policiesWithArchival: 1,
         policiesWithAutomatedDeletion: 1,
         exportAllowedCount: 1,
+      });
+    });
+
+    it('rejects Security Officer role with 403', async () => {
+      vi.mocked(eventGovernanceRepository.findActorUser).mockResolvedValue({
+        id: 'officer-id',
+        full_name: 'Security Officer',
+        email: 'officer@securaai.internal',
+        role: 'SECURITY_OFFICER',
+        status: 'ACTIVE',
+      });
+
+      await expect(eventGovernanceService.getLifecycleSummary('officer-id')).rejects.toMatchObject({
+        statusCode: 403,
       });
     });
   });

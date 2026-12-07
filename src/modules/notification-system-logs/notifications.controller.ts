@@ -30,6 +30,7 @@ export const getNotificationInbox: RequestHandler = async (req, res) => { const 
 export const markNotificationRead: RequestHandler = async (req, res) => { const userId: unknown = res.locals.authenticatedUserId; if (typeof userId !== 'string') throw new AppError(401, 'UNAUTHORIZED', 'Authentication required'); const data = await notificationsService.markRead(userId, z.string().uuid().parse(req.params.id)); res.json({ success: true, data }); };
 export const markAllNotificationsRead: RequestHandler = async (_req, res) => { const userId: unknown = res.locals.authenticatedUserId; if (typeof userId !== 'string') throw new AppError(401, 'UNAUTHORIZED', 'Authentication required'); const data = await notificationsService.markAllRead(userId); res.json({ success: true, data }); };
 
+// Return the authenticated user's personal notification channel preferences.
 export const getNotificationPreferences: RequestHandler = async (_req, res) => {
   const userId: unknown = res.locals.authenticatedUserId;
   if (typeof userId !== 'string')
@@ -38,6 +39,7 @@ export const getNotificationPreferences: RequestHandler = async (_req, res) => {
   res.status(200).json({ success: true, data });
 };
 
+// Update the authenticated user's personal notification channel preferences.
 export const updateNotificationPreferences: RequestHandler = async (req, res) => {
   const userId: unknown = res.locals.authenticatedUserId;
   if (typeof userId !== 'string')
@@ -49,6 +51,7 @@ export const updateNotificationPreferences: RequestHandler = async (req, res) =>
   res.status(200).json({ success: true, data });
 };
 
+// Send an in-system notification to selected roles or users (Admin only).
 export const sendInSystemNotification: RequestHandler = async (req, res) => {
   const actorUserId: unknown = res.locals.authenticatedUserId;
   if (typeof actorUserId !== 'string')
@@ -60,6 +63,7 @@ export const sendInSystemNotification: RequestHandler = async (req, res) => {
   res.status(201).json({ success: true, data });
 };
 
+// Send an email notification to selected active users via SMTP (Admin only).
 export const sendEmailNotification: RequestHandler = async (req, res) => {
   const actorUserId: unknown = res.locals.authenticatedUserId;
   if (typeof actorUserId !== 'string')

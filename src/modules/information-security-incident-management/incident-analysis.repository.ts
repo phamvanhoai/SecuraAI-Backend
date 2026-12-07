@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../database/prisma.js';
 import type { SaveIncidentAnalysis } from './dto/incident-analysis.dto.js';
+import { requireIncidentHandler } from './incident-handler-authorization.js';
 
 const analysisSelect = {
   id: true,
@@ -23,7 +24,11 @@ export const incidentAnalysisRepository = {
   findIncident(incidentId: string) {
     return prisma.incidents.findUnique({
       where: { id: incidentId },
-      select: { status: true, incident_analysis: { select: analysisSelect } },
+      select: {
+        status: true,
+        handler_user_id: true,
+        incident_analysis: { select: analysisSelect },
+      },
     });
   },
   // Read paginated audit snapshots for this incident workflow.
@@ -64,12 +69,16 @@ export const incidentAnalysisRepository = {
         await tx.$queryRaw`SELECT id FROM public.incidents WHERE id = ${incidentId}::uuid FOR UPDATE`;
         const incident = await tx.incidents.findUnique({
           where: { id: incidentId },
-          select: { status: true, incident_analysis: { select: analysisSelect } },
+          select: {
+            status: true,
+            handler_user_id: true,
+            incident_analysis: { select: analysisSelect },
+          },
         });
         if (!incident) return { outcome: 'not_found' as const };
+        requireIncidentHandler(incident.handler_user_id, userId);
         if (incident.status === 'CLOSED') return { outcome: 'closed' as const };
-        if (incident.status !== 'LESSONS_LEARNED')
-          return { outcome: 'not_ready' as const };
+        if (incident.status !== 'LESSONS_LEARNED') return { outcome: 'not_ready' as const };
         const previous = incident.incident_analysis;
         // Null identifies the first save; later saves must match the analysis revision the client read.
         if ((previous?.updated_at.toISOString() ?? null) !== input.expectedUpdatedAt)

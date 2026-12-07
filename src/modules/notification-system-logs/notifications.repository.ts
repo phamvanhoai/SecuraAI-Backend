@@ -234,6 +234,7 @@ export const notificationsRepository = {
     });
   },
 
+  // Filter recipients with IN_SYSTEM enabled, insert notification/recipient/DELIVERED rows, and write audit.
   create(
     actorUserId: string,
     input: SendInSystemNotificationInput,
@@ -328,6 +329,7 @@ export const notificationsRepository = {
     });
   },
 
+  // Filter recipients with EMAIL enabled, create PENDING notification_deliveries before network I/O, and write audit.
   prepareEmail(
     actorUserId: string,
     input: SendEmailNotificationInput,
@@ -425,6 +427,7 @@ export const notificationsRepository = {
     }, transactionOptions);
   },
 
+  // Update delivery status to SENT in notification_deliveries after SMTP acceptance.
   markEmailSent(deliveryId: string, providerMessageId: string | null) {
     const sentAt = new Date();
     return prisma.notification_deliveries.update({
@@ -443,6 +446,7 @@ export const notificationsRepository = {
     });
   },
 
+  // Update delivery status to FAILED with error code in notification_deliveries.
   markEmailFailed(deliveryId: string, errorCode: string, errorMessage: string) {
     const attemptedAt = new Date();
     return prisma.notification_deliveries.update({

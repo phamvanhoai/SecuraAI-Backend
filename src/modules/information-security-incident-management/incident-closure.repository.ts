@@ -2,9 +2,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { prisma } from '../../database/prisma.js';
 import { AppError } from '../../common/errors/app-error.js';
 import type { CloseIncident } from './dto/close-incident.dto.js';
+import { requireIncidentHandler } from './incident-handler-authorization.js';
 
 const select = {
   status: true,
+  handler_user_id: true,
   updated_at: true,
   closed_at: true,
   incident_analysis: {
@@ -71,6 +73,7 @@ export const incidentClosureRepository = {
         await tx.$queryRaw`SELECT id FROM public.incidents WHERE id = ${incidentId}::uuid FOR UPDATE`;
         const incident = await tx.incidents.findUnique({ where: { id: incidentId }, select });
         if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
+        requireIncidentHandler(incident.handler_user_id, userId);
         // Retrying a completed closure must never rewrite its time or audit record.
         if (incident.status === 'CLOSED') return { changed: false, closedAt: incident.closed_at };
         if (incident.updated_at.getTime() !== new Date(input.expectedUpdatedAt).getTime())

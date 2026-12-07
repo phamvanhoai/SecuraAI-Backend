@@ -21,7 +21,11 @@ export const incidentClosureService = {
     const restriction =
       actor.role !== 'SECURITY_OFFICER'
         ? 'Only Security Officers can close incidents.'
-        : closureRestriction(incident);
+        : !incident.handler_user_id
+          ? 'Assign a handler before closing this incident.'
+          : incident.handler_user_id !== userId
+            ? 'Only the assigned handler can close this incident.'
+            : closureRestriction(incident);
     const record = await incidentClosureRepository.record(incidentId);
     const snapshot = closureSnapshotSchema.safeParse(record?.after_data);
     return {

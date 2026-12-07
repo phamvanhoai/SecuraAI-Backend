@@ -79,6 +79,7 @@ export const notificationsService = {
   async inbox(userId: string, query: NotificationInboxQuery) { const actor = await notificationsRepository.findActor(userId); if (!actor || actor.status !== 'ACTIVE') throw new AppError(401, 'UNAUTHORIZED', 'Authentication required'); const result = await notificationsRepository.inbox(userId, query); return { ...result, items: result.items.map((item) => ({ id: item.id, notificationId: item.notification.id, title: item.notification.title, message: item.notification.message, images: notificationImageFields(item.notification.image_references), priority: item.notification.priority, sender: item.notification.sender.full_name ?? item.notification.sender.email, senderEmail: item.notification.sender.email, createdAt: item.notification.created_at.toISOString(), readAt: item.read_at?.toISOString() ?? null })) }; },
   async markRead(userId: string, id: string) { await notificationsRepository.markRead(userId, id); return { id, read: true }; },
   async markAllRead(userId: string) { const result = await notificationsRepository.markAllRead(userId); return { updatedCount: result.count }; },
+  // Configure Personal Notification Channel: return own channel settings (default both enabled).
   async getPreferences(userId: string) {
     const actor = await notificationsRepository.findActor(userId);
     if (!actor || actor.status !== 'ACTIVE')
@@ -98,6 +99,7 @@ export const notificationsService = {
     };
   },
 
+  // Configure Personal Notification Channel: save own channel preferences and write audit.
   async updatePreferences(userId: string, input: UpdateNotificationPreferencesInput) {
     const result = await notificationsRepository.updatePreferences(userId, input);
     if (result.kind === 'unauthorized')
@@ -108,6 +110,8 @@ export const notificationsService = {
     };
   },
 
+  // Send In-System Notification: verify Admin, validate <= 500 active recipients,
+  // persist images, and create DELIVERED notification records.
   async send(actorUserId: string, input: SendInSystemNotificationInput) {
     const actor = await notificationsRepository.findActor(actorUserId);
     if (!actor || actor.status !== 'ACTIVE')
@@ -150,6 +154,8 @@ export const notificationsService = {
     };
   },
 
+  // Send Email Notification: verify Admin and SMTP config, create PENDING delivery rows first,
+  // send emails with 1 retry on transient error, and mark SENT or FAILED.
   async sendEmail(actorUserId: string, input: SendEmailNotificationInput) {
     const actor = await notificationsRepository.findActor(actorUserId);
     if (!actor || actor.status !== 'ACTIVE')

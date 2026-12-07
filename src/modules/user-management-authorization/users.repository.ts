@@ -134,6 +134,8 @@ export const usersRepository = {
       },
     } as const;
   },
+  // Lock user row, verify no owned records block role/responsibility removal,
+  // replace user_access_scopes, revoke sessions on role change, and write audit.
   assignUserAccess(actorUserId: string, userId: string, input: AssignUserAccessBody) {
     return prisma.$transaction(
       async (transaction) => {
@@ -150,6 +152,7 @@ export const usersRepository = {
           select: { id: true, role: true, status: true },
         });
         if (!user) return { kind: 'not_found' } as const;
+        // Count owned risks, controls, and assets before changing role or removing responsibility.
         const owned = await Promise.all([
           transaction.risks.count({ where: { owner_user_id: userId } }),
           transaction.security_controls.count({ where: { owner_user_id: userId } }),
@@ -167,6 +170,7 @@ export const usersRepository = {
         ) {
           return { kind: 'ownership_transfer_required' } as const;
         }
+        // Prevent admin from changing own role or demoting the last active admin.
         if (actorUserId === userId && input.role !== user.role)
           return { kind: 'self_role_change' } as const;
         if (user.role === 'ADMIN' && input.role !== 'ADMIN') {
@@ -204,6 +208,7 @@ export const usersRepository = {
           },
           select: { scope_code: true, business_service_id: true, asset_id: true, expires_at: true },
         });
+        // Replace managed scopes in user_access_scopes table.
         await transaction.user_access_scopes.deleteMany({
           where: {
             user_id: userId,
@@ -224,6 +229,7 @@ export const usersRepository = {
             })),
           });
         }
+        // Save updated role to users table.
         const updated = await transaction.users.update({
           where: { id: userId },
           data: { role: input.role },
@@ -244,6 +250,7 @@ export const usersRepository = {
         const changed =
           user.role !== input.role ||
           JSON.stringify(previousScopeKeys) !== JSON.stringify(requestedScopeKeys);
+        // Revoke all active refresh tokens if the user's role changed.
         if (user.role !== input.role) {
           await transaction.auth_sessions.updateMany({
             where: { user_id: userId, revoked_at: null },
@@ -251,6 +258,7 @@ export const usersRepository = {
           });
         }
 
+        // Write USER_ACCESS_ASSIGNED event with before/after snapshots to audit_logs.
         await auditWriter.record(
           {
             actorUserId: actor.id,
@@ -306,6 +314,7 @@ export const usersRepository = {
     if (!user) return { kind: 'not_found' } as const;
     return { kind: 'found', user } as const;
   },
+  // Validate active department, update users table, and write USER_UPDATED audit with before/after snapshots.
   updateUser(actorUserId: string, userId: string, input: UpdateUserBody) {
     return prisma.$transaction(async (transaction) => {
       const actor = await transaction.users.findUnique({
@@ -375,6 +384,7 @@ export const usersRepository = {
       return { kind: 'updated', user } as const;
     });
   },
+  // Query paginated users by search/role/status/departmentId and group total counts by status.
   async listUsers(actorUserId: string, query: ListUsersQuery) {
     const actor = await findActor(actorUserId);
     if (!actor || actor.status !== 'ACTIVE') return { kind: 'unauthorized' } as const;
@@ -458,6 +468,7 @@ export const usersRepository = {
       },
     });
   },
+  // Insert new user with INACTIVE status and write USER_PROVISIONING_STARTED audit.
   createUser(
     input: CreateUserBody & { actorUserId: string; username: string; passwordHash: string },
   ) {
@@ -520,6 +531,7 @@ export const usersRepository = {
       return { kind: 'created', user } as const;
     });
   },
+  // Flip user status from INACTIVE to ACTIVE after email delivery and write USER_CREATED audit.
   activateProvisionedUser(userId: string, expectedPasswordHash: string, actorUserId: string) {
     return prisma.$transaction(async (tx) => {
       const actor = await tx.users.findUnique({
@@ -564,6 +576,7 @@ export const usersRepository = {
       return user;
     });
   },
+  // Compensating cleanup: remove INACTIVE user if onboarding email failed and write USER_CREATION_FAILED audit.
   deleteProvisionedUser(
     userId: string,
     expectedPasswordHash: string,

@@ -78,6 +78,7 @@ export const systemLogsRepository = {
     });
   },
 
+  // Read paginated audit_logs matching search filters along with user and API key info.
   async search(query: SearchSystemLogsQuery) {
     const where = buildWhere(query);
     const [items, total] = await prisma.$transaction([
@@ -105,6 +106,7 @@ export const systemLogsRepository = {
     return { items, total };
   },
 
+  // Filter audit_logs for CONFIG-related actions/resources and enrich USER/PERMISSION targets.
   async configurationHistory(query: ConfigurationHistoryQuery) {
     const term = query.q?.trim();
     const terms =
@@ -197,6 +199,7 @@ export const systemLogsRepository = {
     };
   },
 
+  // Read up to 10,001 matching audit_logs to detect exports exceeding the 10,000-row limit.
   findForExport(input: ExportInvestigationLogsInput) {
     const filtered = buildWhere(input.filters);
     const where: Prisma.audit_logsWhereInput =
@@ -211,6 +214,7 @@ export const systemLogsRepository = {
     });
   },
 
+  // Save export metadata + SHA-256 hash to report_exports and write INVESTIGATION_LOGS_EXPORTED audit.
   async recordExport(
     exportId: string,
     actorUserId: string,

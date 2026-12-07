@@ -2,6 +2,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import type { CreateRiskReassessmentRequestInput } from './dto/create-risk-reassessment-request.dto.js';
 import type { RiskReassessmentRequestHistoryQuery } from './dto/create-risk-reassessment-request.dto.js';
 import { riskReassessmentRequestsRepository } from './risk-reassessment-requests.repository.js';
+import { requireIncidentHandler } from './incident-handler-authorization.js';
 
 // Require an active Security Officer for reassessment-request operations.
 async function requireSecurityOfficer(userId: string) {
@@ -129,6 +130,7 @@ export const riskReassessmentRequestsService = {
         : Promise.resolve(null),
     ]);
     if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
+    requireIncidentHandler(incident.handler_user_id, userId);
     if (incident.status === 'CLOSED')
       throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     if (!riskLink)
@@ -150,6 +152,9 @@ export const riskReassessmentRequestsService = {
         'An active reassessment request already exists for this incident and risk',
       );
     const request = await riskReassessmentRequestsRepository.create(incidentId, userId, input);
+    if (!request) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
+    if (request === 'CLOSED')
+      throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     return {
       id: request.id,
       reason: request.reason,

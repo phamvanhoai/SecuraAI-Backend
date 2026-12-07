@@ -150,50 +150,93 @@ export function buildMlPredictionPayload(
   const agent = record(payload.agent);
   const rule = record(payload.rule);
   const platform = stringValue(metadata.platform)?.toLowerCase();
+
+  // Send up to 40 features. Optional undefined fields are omitted from JSON.
   return {
+    // When the event happened.
     timestamp: event.occurred_at.toISOString(),
+    // Normalized security family, such as AUTHENTICATION or VPN_SSO.
     eventFamily: event.event_family,
+    // Specific action, such as LOGIN_FAILURE or ACCESS_DENIED.
     eventType: event.event_type,
+    // Original provider event ID used to identify the event kind.
     eventId: stringValue(metadata.eventId) ?? stringValue(payload.rawEventId) ?? event.event_type,
+    // Product or operating-system provider that produced the event.
     providerName:
       stringValue(metadata.providerName) ??
       (platform === 'windows' ? 'Microsoft-Windows-Security-Auditing' : undefined),
+    // Log channel that contains the event.
     channel: stringValue(metadata.channel),
+    // Severity assigned during event normalization.
     severityValue: event.severity ?? stringValue(rule.level),
+    // Decoder that parsed the original log.
     decoder: stringValue(metadata.decoder),
+    // Agent, host or log location that produced the event.
     location: stringValue(metadata.location) ?? stringValue(agent.name),
+    // Broad input category expected by the trained model.
     inputType: event.event_family,
+    // Authentication logon method, such as interactive or network logon.
     logonType: stringValue(metadata.logonType) ?? integerValue(metadata.logonType),
+    // Authentication mechanism, such as Kerberos or NTLM.
     authenticationPackage: stringValue(metadata.authenticationPackage),
+    // Privilege/integrity level of the process or session.
     integrityLevel: stringValue(metadata.integrityLevel),
+    // Executable involved in the event.
     processPath: stringValue(metadata.processName),
+    // Process that started the executable.
     parentProcessPath: stringValue(metadata.parentProcessName),
+    // Whether a command line is present; its sensitive text is not sent here.
     commandLinePresent: booleanPresence(metadata.commandLine),
+    // Whether the parent process has command-line evidence.
     parentCommandLinePresent: booleanPresence(metadata.parentCommandLine),
+    // Whether a target file is involved.
     targetFilePresent: booleanPresence(metadata.targetFilename),
+    // Whether file or process hashes are available.
     hashesPresent: booleanPresence(metadata.hashes),
+    // Network address that initiated the activity.
     sourceIp: event.source_ip ?? stringValue(payload.sourceIp),
+    // Network address that received the activity.
     destinationIp: stringValue(metadata.destinationIp),
+    // Network port used by the source.
     sourcePort: integerValue(metadata.sourcePort),
+    // Network port used by the destination service.
     destinationPort: integerValue(metadata.destinationPort),
+    // Network protocol, such as TCP or UDP.
     protocol: stringValue(metadata.protocol),
+    // Main result/status code reported by the source system.
     status: stringValue(metadata.status),
+    // More detailed result/status code.
     subStatus: stringValue(metadata.subStatus),
+    // Add 14 past-only behavior features calculated from event history.
     ...(temporal
       ? {
+          // Total related events in the last 5 minutes, including this event.
           events5m: temporal.events5m,
+          // Failed login events in the last 5 minutes.
           failedLogins5m: temporal.failedLogins5m,
+          // Access-denied events in the last 5 minutes.
           accessDenials5m: temporal.accessDenials5m,
+          // Failed VPN or SSO login events in the last 5 minutes.
           vpnFailures5m: temporal.vpnFailures5m,
+          // Number of different accounts seen in the last 5 minutes.
           distinctAccounts5m: temporal.distinctAccounts5m,
+          // Number of different source IPs seen in the last 5 minutes.
           distinctSourceIps5m: temporal.distinctSourceIps5m,
+          // Whether a success followed an earlier failure within 5 minutes.
           successAfterFailure5m: temporal.successAfterFailure5m,
+          // Seconds between this event and the previous related event.
           secondsSincePrevious: temporal.secondsSincePrevious,
+          // Total related events in the last 1 minute.
           events1m: temporal.events1m,
+          // Failure/denial events in the last 1 minute.
           failures1m: temporal.failures1m,
+          // Total related events in the last 15 minutes.
           events15m: temporal.events15m,
+          // Failure/denial events in the last 15 minutes.
           failures15m: temporal.failures15m,
+          // Total related events in the last 60 minutes.
           events60m: temporal.events60m,
+          // Failure/denial events in the last 60 minutes.
           failures60m: temporal.failures60m,
         }
       : {}),

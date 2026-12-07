@@ -16,6 +16,7 @@ function normalizeDisplayIp(ip: string | null): string | null {
 }
 
 export const userActivityAuditService = {
+  // View User Activity Audit Log: verify Admin, read user-actor logs (no raw payloads), and normalize sourceIp.
   async list(actorUserId: string, query: ListUserActivityAuditQuery) {
     const actor = await userActivityAuditRepository.findActor(actorUserId);
     if (!actor || actor.status !== 'ACTIVE')

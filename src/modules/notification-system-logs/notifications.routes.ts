@@ -24,17 +24,20 @@ notificationsRouter.get('/inbox/:id', authenticate, asyncHandler(getNotification
 notificationsRouter.patch('/inbox/read-all', authenticate, asyncHandler(markAllNotificationsRead));
 notificationsRouter.patch('/inbox/:id/read', authenticate, asyncHandler(markNotificationRead));
 notificationsRouter.get('/history', authenticate, asyncHandler(getNotificationHistory));
+// Use case: Configure Personal Notification Channel -> read own IN_SYSTEM and EMAIL preferences.
 notificationsRouter.get(
   '/preferences',
   authenticate,
   asyncHandler(getNotificationPreferences),
 );
+// Use case: Configure Personal Notification Channel -> update own channel preferences.
 notificationsRouter.patch(
   '/preferences',
   authenticate,
   validate({ body: updateNotificationPreferencesSchema }),
   asyncHandler(updateNotificationPreferences),
 );
+// Use case: Send Email Notification -> Admin-only SMTP delivery to up to 20 active users.
 notificationsRouter.post(
   '/email',
   authenticate,
@@ -42,6 +45,7 @@ notificationsRouter.post(
   validate({ body: sendEmailNotificationSchema }),
   asyncHandler(sendEmailNotification),
 );
+// Use case: Send In-System Notification -> Admin-only in-app delivery to up to 500 active recipients.
 notificationsRouter.post(
   '/',
   authenticate,

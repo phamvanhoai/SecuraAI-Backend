@@ -15,12 +15,14 @@ function actorName(record: Awaited<ReturnType<typeof systemLogsRepository.findFo
     (record.actor_type === 'SYSTEM' ? 'System' : 'Unknown actor')
   );
 }
+// Prevent CSV formula injection by prefixing cells starting with =, +, -, or @.
 function csvCell(value: string | null) {
   const safe = value && /^[=+\-@]/.test(value) ? `'${value}` : (value ?? '');
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
 export const systemLogsService = {
+  // Search Logs with Advanced Filters: verify Admin/Security Officer and map audit_logs with actor names.
   async search(actorUserId: string, query: SearchSystemLogsQuery) {
     const actor = await systemLogsRepository.findActor(actorUserId);
     if (!actor || actor.status !== 'ACTIVE')
@@ -28,6 +30,7 @@ export const systemLogsService = {
     if (actor.role !== 'ADMIN' && actor.role !== 'SECURITY_OFFICER')
       throw new AppError(403, 'FORBIDDEN', 'Administrator or Security Officer access required');
 
+    // Read paginated audit_logs matching the search filters.
     const result = await systemLogsRepository.search(query);
     return {
       items: result.items.map((record) => ({
@@ -54,12 +57,15 @@ export const systemLogsService = {
       },
     };
   },
+  // Export Investigation Logs: enforce 10,000-row limit, prevent CSV formula injection,
+  // compute SHA-256 digest, and record export in database.
   async export(actorUserId: string, input: ExportInvestigationLogsInput) {
     const actor = await systemLogsRepository.findActor(actorUserId);
     if (!actor || actor.status !== 'ACTIVE')
       throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
     if (actor.role !== 'ADMIN' && actor.role !== 'SECURITY_OFFICER')
       throw new AppError(403, 'FORBIDDEN', 'Administrator or Security Officer access required');
+    // Read matching logs from database (capped at 10,000 rows).
     const records = await systemLogsRepository.findForExport(input);
     if (records.length > 10_000)
       throw new AppError(422, 'EXPORT_TOO_LARGE', 'Narrow the filters to 10,000 logs or fewer');
@@ -131,6 +137,7 @@ export const systemLogsService = {
       'Correlation ID',
       'Error Code',
     ];
+    // Render export file in PDF, XLSX, JSON, or CSV format.
     const content =
       input.format === 'PDF'
         ? await renderInvestigationLogPdf(metadata, input.filters, rows)
@@ -147,6 +154,7 @@ export const systemLogsService = {
               2,
             )
           : `\uFEFF${csvHeaders.map(csvCell).join(',')}\r\n${rows.map((row) => [metadata.schemaVersion, exportId, metadata.generatedAt, metadata.displayTimeZone, actor.full_name, actor.email, actor.role, input.reason, input.scope, JSON.stringify(input.filters), String(rows.length), recordSetSha256, row.occurredAt, row.eventType, row.source, row.actor, row.actorEmail, row.status, row.resourceType, row.correlationId, row.errorCode].map(csvCell).join(',')).join('\r\n')}`;
+    // Compute file SHA-256 digest and save export record + audit log to database.
     const digest = createHash('sha256').update(content).digest();
     const contentSha256 = digest.toString('hex');
     await systemLogsRepository.recordExport(
@@ -174,6 +182,7 @@ export const systemLogsService = {
       extension: input.format.toLowerCase(),
     };
   },
+  // View System Configuration Change History: verify Admin and map before/after config snapshots.
   async configurationHistory(actorUserId: string, query: ConfigurationHistoryQuery) {
     const actor = await systemLogsRepository.findActor(actorUserId);
     if (!actor || actor.status !== 'ACTIVE') throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');

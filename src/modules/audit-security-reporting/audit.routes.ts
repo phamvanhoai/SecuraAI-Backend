@@ -7,6 +7,7 @@ import { listUserActivityAuditQuerySchema } from './dto/list-user-activity-audit
 import { listUserActivityAudit } from './user-activity-audit.controller.js';
 
 export const auditRouter = Router();
+// Use case: View User Activity Audit Log -> Admin-only user-actor activity log.
 auditRouter.get(
   '/user-activities',
   authenticate,

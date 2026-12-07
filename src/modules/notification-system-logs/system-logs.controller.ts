@@ -5,6 +5,7 @@ import { systemLogsService } from './system-logs.service.js';
 import { exportInvestigationLogsSchema } from './dto/export-investigation-logs.dto.js';
 import { configurationHistoryQuerySchema } from './dto/configuration-history.dto.js';
 
+// Search operational audit logs with filters and pagination.
 export const searchSystemLogs: RequestHandler = async (req, res) => {
   const actorUserId: unknown = res.locals.authenticatedUserId;
   if (typeof actorUserId !== 'string')
@@ -16,6 +17,7 @@ export const searchSystemLogs: RequestHandler = async (req, res) => {
   res.status(200).json({ success: true, data });
 };
 
+// Export filtered or selected investigation logs with SHA-256 integrity headers.
 export const exportInvestigationLogs: RequestHandler = async (req, res) => {
   const actorUserId: unknown = res.locals.authenticatedUserId;
   if (typeof actorUserId !== 'string')
@@ -34,6 +36,7 @@ export const exportInvestigationLogs: RequestHandler = async (req, res) => {
   res.setHeader('X-Export-Record-Count', String(result.recordCount));
   res.status(200).send(result.content);
 };
+// Return paginated system configuration change history with before/after snapshots.
 export const configurationHistory: RequestHandler = async (req, res) => {
   const actorUserId: unknown = res.locals.authenticatedUserId;
   if (typeof actorUserId !== 'string') throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');

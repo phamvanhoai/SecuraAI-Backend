@@ -1,4 +1,5 @@
 import { prisma } from '../../database/prisma.js';
+import { requireIncidentHandler } from './incident-handler-authorization.js';
 
 export const riskReassessmentRequestsRepository = {
   // Load the account fields required for service authorization.
@@ -9,7 +10,13 @@ export const riskReassessmentRequestsRepository = {
   findIncident(incidentId: string) {
     return prisma.incidents.findUnique({
       where: { id: incidentId },
-      select: { id: true, incident_code: true, title: true, status: true },
+      select: {
+        id: true,
+        incident_code: true,
+        title: true,
+        status: true,
+        handler_user_id: true,
+      },
     });
   },
   // Confirm that the selected risk is linked to this incident.
@@ -138,31 +145,40 @@ export const riskReassessmentRequestsRepository = {
     requestedBy: string,
     input: { riskId: string; controlFindingId?: string | undefined; reason: string },
   ) {
-    return prisma.risk_reassessment_requests.create({
-      data: {
-        incident_id: incidentId,
-        risk_id: input.riskId,
-        requested_by: requestedBy,
-        reason: input.reason,
-        ...(input.controlFindingId ? { control_finding_id: input.controlFindingId } : {}),
-      },
-      select: {
-        id: true,
-        reason: true,
-        status: true,
-        requested_at: true,
-        incidents: { select: { id: true, incident_code: true, title: true } },
-        risks: { select: { id: true, risk_code: true, title: true, status: true } },
-        control_findings: {
-          select: {
-            id: true,
-            severity: true,
-            description: true,
-            status: true,
-            security_controls: { select: { id: true, control_code: true, name: true } },
+    return prisma.$transaction(async (transaction) => {
+      const incident = await transaction.incidents.findUnique({
+        where: { id: incidentId },
+        select: { handler_user_id: true, status: true },
+      });
+      if (!incident) return null;
+      requireIncidentHandler(incident.handler_user_id, requestedBy);
+      if (incident.status === 'CLOSED') return 'CLOSED' as const;
+      return transaction.risk_reassessment_requests.create({
+        data: {
+          incident_id: incidentId,
+          risk_id: input.riskId,
+          requested_by: requestedBy,
+          reason: input.reason,
+          ...(input.controlFindingId ? { control_finding_id: input.controlFindingId } : {}),
+        },
+        select: {
+          id: true,
+          reason: true,
+          status: true,
+          requested_at: true,
+          incidents: { select: { id: true, incident_code: true, title: true } },
+          risks: { select: { id: true, risk_code: true, title: true, status: true } },
+          control_findings: {
+            select: {
+              id: true,
+              severity: true,
+              description: true,
+              status: true,
+              security_controls: { select: { id: true, control_code: true, name: true } },
+            },
           },
         },
-      },
+      });
     });
   },
 };

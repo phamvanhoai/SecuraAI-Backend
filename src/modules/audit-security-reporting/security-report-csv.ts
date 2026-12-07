@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { formatVietnamDate, formatVietnamDateTime } from '../../common/utils/date-time.js';
 import { reportExportsRepository } from './report-exports.repository.js';
 import type { ExportReportRequest } from './dto/export-security-reports.dto.js';
 
@@ -81,7 +82,7 @@ export async function renderSecurityReportCsv(
       r.risk_assessments[0]?.control_effectiveness !== undefined
         ? `${String(r.risk_assessments[0].control_effectiveness)}%`
         : 'N/A',
-      r.created_at.toISOString().slice(0, 10),
+      formatVietnamDate(r.created_at),
     ]);
   } else if (reportType === 'INCIDENT') {
     domainHeaders = [
@@ -102,8 +103,8 @@ export async function renderSecurityReportCsv(
       inc.severity,
       inc.status,
       inc.users_incidents_created_byTousers?.full_name ?? 'System / Auto-Detected',
-      inc.detected_at ? inc.detected_at.toISOString().slice(0, 16).replace('T', ' ') : 'N/A',
-      inc.created_at.toISOString().slice(0, 10),
+      inc.detected_at ? formatVietnamDateTime(inc.detected_at) : 'N/A',
+      formatVietnamDate(inc.created_at),
     ]);
   } else {
     domainHeaders = [

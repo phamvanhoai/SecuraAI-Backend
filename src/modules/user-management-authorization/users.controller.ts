@@ -12,6 +12,7 @@ function authenticatedUserId(value: unknown): string {
   return value;
 }
 
+// Create a new user account and send onboarding email.
 export const createUser: RequestHandler = async (req, res) => {
   const data = await usersService.createUser(
     authenticatedUserId(res.locals.authenticatedUserId),
@@ -20,6 +21,7 @@ export const createUser: RequestHandler = async (req, res) => {
   res.status(201).json({ success: true, data });
 };
 
+// Return paginated users filtered by search query, role, status, or department.
 export const listUsers: RequestHandler = async (req, res) => {
   const data = await usersService.listUsers(
     authenticatedUserId(res.locals.authenticatedUserId),
@@ -28,6 +30,7 @@ export const listUsers: RequestHandler = async (req, res) => {
   res.status(200).json({ success: true, data });
 };
 
+// Import multiple users from an uploaded .xlsx workbook.
 export const importUsers: RequestHandler = async (req, res) => {
   if (!req.file) throw new AppError(422, 'INVALID_IMPORT_FILE', 'An Excel file is required');
   const data = await usersService.importUsers(authenticatedUserId(res.locals.authenticatedUserId), {
@@ -38,12 +41,14 @@ export const importUsers: RequestHandler = async (req, res) => {
   res.status(200).json({ success: true, data });
 };
 
+// Return the authenticated user's profile and computed UI permissions.
 export const getCurrentUser: RequestHandler = async (_req, res) => {
   const userId = authenticatedUserId(res.locals.authenticatedUserId);
   const data = await usersService.getCurrentUser(userId);
   res.status(200).json({ success: true, data });
 };
 
+// Return active departments for user filtering and creation forms.
 export const listDepartments: RequestHandler = async (_req, res) => {
   const data = await usersService.listDepartments(
     authenticatedUserId(res.locals.authenticatedUserId),
@@ -51,6 +56,7 @@ export const listDepartments: RequestHandler = async (_req, res) => {
   res.status(200).json({ success: true, data });
 };
 
+// Return detailed profile and metadata for a single user.
 export const getUser: RequestHandler = async (req, res) => {
   const { userId } = req.params as UserParams;
   const data = await usersService.getUser(
@@ -60,6 +66,7 @@ export const getUser: RequestHandler = async (req, res) => {
   res.status(200).json({ success: true, data });
 };
 
+// Update an existing user's profile fields and account status.
 export const updateUser: RequestHandler = async (req, res) => {
   const { userId } = req.params as UserParams;
   const data = await usersService.updateUser(
@@ -70,6 +77,7 @@ export const updateUser: RequestHandler = async (req, res) => {
   res.status(200).json({ success: true, data });
 };
 
+// Return a user's current role, access scopes, and owned record counts.
 export const getUserAccessAssignment: RequestHandler = async (req, res) => {
   const { userId } = req.params as UserParams;
   const data = await usersService.getUserAccessAssignment(
@@ -79,6 +87,7 @@ export const getUserAccessAssignment: RequestHandler = async (req, res) => {
   res.status(200).json({ success: true, data });
 };
 
+// Return assignable roles, scope catalog, and active scope targets.
 export const getUserAccessAssignmentOptions: RequestHandler = async (_req, res) => {
   const data = await usersService.getUserAccessAssignmentOptions(
     authenticatedUserId(res.locals.authenticatedUserId),
@@ -86,6 +95,7 @@ export const getUserAccessAssignmentOptions: RequestHandler = async (_req, res) 
   res.status(200).json({ success: true, data });
 };
 
+// Assign role and business responsibility to a user.
 export const assignUserAccess: RequestHandler = async (req, res) => {
   const { userId } = req.params as UserParams;
   const data = await usersService.assignUserAccess(

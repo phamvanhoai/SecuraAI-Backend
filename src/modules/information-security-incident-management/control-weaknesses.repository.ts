@@ -1,4 +1,5 @@
 import { prisma } from '../../database/prisma.js';
+import { requireIncidentHandler } from './incident-handler-authorization.js';
 export const controlWeaknessesRepository = {
   // Load the account fields required for service authorization.
   findActor(userId: string) {
@@ -8,7 +9,13 @@ export const controlWeaknessesRepository = {
   findIncident(incidentId: string) {
     return prisma.incidents.findUnique({
       where: { id: incidentId },
-      select: { id: true, incident_code: true, title: true, status: true },
+      select: {
+        id: true,
+        incident_code: true,
+        title: true,
+        status: true,
+        handler_user_id: true,
+      },
     });
   },
   // Confirm that the control is already linked to this incident.
@@ -92,29 +99,38 @@ export const controlWeaknessesRepository = {
     actorId: string,
     input: { controlId: string; severity: string; description: string },
   ) {
-    return prisma.control_findings.create({
-      data: {
-        control_id: input.controlId,
-        finding_type: 'CONTROL_WEAKNESS',
-        severity: input.severity,
-        description: input.description,
-        source: 'INCIDENT',
-        incident_id: incidentId,
-        identified_by: actorId,
-      },
-      select: {
-        id: true,
-        finding_type: true,
-        severity: true,
-        description: true,
-        source: true,
-        status: true,
-        identified_at: true,
-        incidents: { select: { id: true, incident_code: true, title: true } },
-        security_controls: {
-          select: { id: true, control_code: true, name: true, implementation_status: true },
+    return prisma.$transaction(async (transaction) => {
+      const incident = await transaction.incidents.findUnique({
+        where: { id: incidentId },
+        select: { handler_user_id: true, status: true },
+      });
+      if (!incident) return null;
+      requireIncidentHandler(incident.handler_user_id, actorId);
+      if (incident.status === 'CLOSED') return 'CLOSED' as const;
+      return transaction.control_findings.create({
+        data: {
+          control_id: input.controlId,
+          finding_type: 'CONTROL_WEAKNESS',
+          severity: input.severity,
+          description: input.description,
+          source: 'INCIDENT',
+          incident_id: incidentId,
+          identified_by: actorId,
         },
-      },
+        select: {
+          id: true,
+          finding_type: true,
+          severity: true,
+          description: true,
+          source: true,
+          status: true,
+          identified_at: true,
+          incidents: { select: { id: true, incident_code: true, title: true } },
+          security_controls: {
+            select: { id: true, control_code: true, name: true, implementation_status: true },
+          },
+        },
+      });
     });
   },
 };

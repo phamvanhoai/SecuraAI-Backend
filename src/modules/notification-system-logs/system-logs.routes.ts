@@ -9,7 +9,9 @@ import { exportInvestigationLogs } from './system-logs.controller.js';
 import { exportInvestigationLogsSchema } from './dto/export-investigation-logs.dto.js';
 
 export const systemLogsRouter = Router();
+// Use case: View System Configuration Change History -> Admin-only config audit reader.
 systemLogsRouter.get('/configuration-history', authenticate, authorizeRoles('ADMIN'), asyncHandler(configurationHistory));
+// Use case: Search Logs with Advanced Filters -> Admin and Security Officer log search.
 systemLogsRouter.get(
   '/',
   authenticate,
@@ -17,6 +19,7 @@ systemLogsRouter.get(
   validate({ query: searchSystemLogsQuerySchema }),
   asyncHandler(searchSystemLogs),
 );
+// Use case: Export Investigation Logs -> Admin-only export in PDF/XLSX/CSV/JSON.
 systemLogsRouter.post(
   '/export',
   authenticate,

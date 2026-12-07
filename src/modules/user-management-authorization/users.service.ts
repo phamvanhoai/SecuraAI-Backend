@@ -73,6 +73,8 @@ function requireAdminResult(
 }
 
 export const usersService = {
+  // Import Users from Excel: validate .xlsx file, block Excel formulas, map departments,
+  // and create each valid user while collecting per-row errors.
   async importUsers(
     actorUserId: string,
     file: { originalName: string; mimeType: string; buffer: Buffer },
@@ -81,6 +83,7 @@ export const usersService = {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'application/octet-stream',
     ]);
+    // Validate file size (<= 5 MB) and .xlsx extension/MIME type.
     if (file.buffer.length > 5 * 1024 * 1024) {
       throw new AppError(413, 'IMPORT_FILE_TOO_LARGE', 'Excel files may not exceed 5 MB');
     }
@@ -90,6 +93,7 @@ export const usersService = {
     ) {
       throw new AppError(422, 'INVALID_IMPORT_FILE', 'Only .xlsx files are supported');
     }
+    // Read active departments and build a code-to-id lookup map.
     const departmentResult = await usersRepository.listDepartments(actorUserId);
     if (departmentResult.kind === 'unauthorized') {
       throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
@@ -103,10 +107,12 @@ export const usersService = {
         department.id,
       ]),
     );
+    // Parse rows from the uploaded Excel workbook.
     const rows = await parseUserWorkbook(file.buffer);
     const errors: Array<{ row: number; code: string; message: string }> = [];
     let imported = 0;
     for (const row of rows) {
+      // Reject row if any cell contains an Excel formula (prevent formula injection).
       if (row.formulaFields.length > 0) {
         errors.push({
           row: row.rowNumber,
@@ -126,6 +132,7 @@ export const usersService = {
         });
         continue;
       }
+      // Validate row fields with createUserBodySchema and create user account.
       const parsed = createUserBodySchema.safeParse({
         email: row.values.email,
         fullName: row.values.fullName,
@@ -166,6 +173,7 @@ export const usersService = {
       assets: result.assets,
     };
   },
+  // Assign Role, Scope & Ownership: return assigned scopes and inferred ownership counts.
   async getUserAccessAssignment(actorUserId: string, userId: string) {
     const result = await usersRepository.getUserAccessAssignment(actorUserId, userId);
     if (result.kind !== 'found') return requireAdminResult(result, 'view user access');
@@ -216,9 +224,12 @@ export const usersService = {
       ownershipSummary: result.ownershipSummary,
     };
   },
+  // Assign Role, Scope & Ownership: update role/scopes and enforce ownership-transfer,
+  // self-role-change, and last-admin safety rules.
   async assignUserAccess(actorUserId: string, userId: string, input: AssignUserAccessBody) {
     const result = await usersRepository.assignUserAccess(actorUserId, userId, input);
     if (result.kind !== 'updated') {
+      // Reject if user still owns Risk, Control, or Asset records.
       if (result.kind === 'ownership_transfer_required') {
         throw new AppError(
           409,
@@ -251,6 +262,7 @@ export const usersService = {
       scopeCount: result.scopeCount,
     };
   },
+  // View Users by Department: return active departments for Admin filter options.
   async listDepartments(actorUserId: string) {
     const result = await usersRepository.listDepartments(actorUserId);
     if (result.kind === 'unauthorized') {
@@ -261,11 +273,13 @@ export const usersService = {
     }
     return { departments: result.departments };
   },
+  // View User Details: load user profile, department, and metadata for Admin.
   async getUser(actorUserId: string, userId: string) {
     const result = await usersRepository.getUserById(actorUserId, userId);
     if (result.kind !== 'found') return requireAdminResult(result, 'view user details');
     return mapUserDetail(result.user);
   },
+  // Edit User: update profile and status in database; map duplicate employeeCode to 409.
   async updateUser(actorUserId: string, userId: string, input: UpdateUserBody) {
     try {
       const result = await usersRepository.updateUser(actorUserId, userId, input);
@@ -282,7 +296,9 @@ export const usersService = {
       throw error;
     }
   },
+  // View User List / View Users by Department: return paginated users and status summary counts.
   async listUsers(actorUserId: string, query: ListUsersQuery) {
+    // Read paginated user list and status counts from database.
     const result = await usersRepository.listUsers(actorUserId, query);
     if (result.kind === 'unauthorized') {
       throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
@@ -290,6 +306,7 @@ export const usersService = {
     if (result.kind === 'forbidden') {
       throw new AppError(403, 'ADMIN_REQUIRED', 'Only administrators can view users');
     }
+    // Build status summary counts (active, inactive, locked).
     const countByStatus = new Map(
       result.statusCounts.map((entry) => [entry.status, entry._count._all]),
     );
@@ -319,12 +336,16 @@ export const usersService = {
       },
     };
   },
+  // Add User: create INACTIVE account, send onboarding email, activate on success,
+  // or delete the INACTIVE record (compensating rollback) if email delivery fails.
   async createUser(actorUserId: string, input: CreateUserBody) {
+    // Generate a random temporary password and hash it with Argon2id.
     const temporaryPassword = `${randomBytes(18).toString('base64url')}A!`;
     const passwordHash = await argon2.hash(temporaryPassword, { type: argon2.argon2id });
     const localPart = input.email.split('@')[0]?.replace(/[^a-z0-9._-]/g, '') || 'user';
     const username = `${localPart.slice(0, 91)}-${randomBytes(4).toString('hex')}`;
     try {
+      // Save new user in database with INACTIVE status before sending onboarding email.
       const result = await usersRepository.createUser({
         ...input,
         actorUserId,
@@ -343,12 +364,14 @@ export const usersService = {
       let activeUser;
       let emailAccepted = false;
       try {
+        // Send onboarding email with temporary password.
         await usersEmailService.sendAccountCreated({
           email: result.user.email,
           fullName: result.user.full_name,
           temporaryPassword,
         });
         emailAccepted = true;
+        // Activate user (set status to ACTIVE) only after email is accepted.
         activeUser = await usersRepository.activateProvisionedUser(
           result.user.id,
           passwordHash,
@@ -368,6 +391,7 @@ export const usersService = {
                   : 'Could not send the account email. No active account was created.',
               );
         try {
+          // Rollback: delete the INACTIVE user if email sending or activation failed.
           const removed = await usersRepository.deleteProvisionedUser(
             result.user.id,
             passwordHash,
@@ -405,12 +429,15 @@ export const usersService = {
       throw error;
     }
   },
+  // Compute runtime navigation capabilities from fixed role and Employee ownership/responsibilities.
   async getCurrentUser(userId: string) {
     const user = await usersRepository.findCurrentUser(userId);
     if (!user || user.status !== 'ACTIVE') {
       throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
     }
+    // Load base capabilities for the user's fixed role.
     const permissions = [...capabilitiesForRole(user.role)];
+    // Grant contextual permissions if Employee has assigned responsibility or owned records.
     const responsibilities =
       user.role === 'EMPLOYEE'
         ? new Set(

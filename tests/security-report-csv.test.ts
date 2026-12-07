@@ -83,7 +83,7 @@ describe('Security Report CSV Formatter (System Logs Form)', () => {
     expect(dataLine).toContain('"CRITICAL"');
     expect(dataLine).toContain('"HIGH"');
     expect(dataLine).toContain('"45%"');
-    expect(dataLine).toContain('"2026-10-10"');
+    expect(dataLine).toContain('"10/10/2026"');
   });
 
   it('renders an INCIDENT CSV export matching System Logs form', async () => {
@@ -114,8 +114,8 @@ describe('Security Report CSV Formatter (System Logs Form)', () => {
     expect(lines[1]).toContain('"CRITICAL"');
     expect(lines[1]).toContain('"CLOSED"');
     expect(lines[1]).toContain('"SOC Agent Alice"');
-    expect(lines[1]).toContain('"2026-10-14 14:30"');
-    expect(lines[1]).toContain('"2026-10-14"');
+    expect(lines[1]).toContain('"14/10/2026, 21:30:00"');
+    expect(lines[1]).toContain('"14/10/2026"');
   });
 
   it('renders a SECURITY_POSTURE executive CSV report matching System Logs form', async () => {

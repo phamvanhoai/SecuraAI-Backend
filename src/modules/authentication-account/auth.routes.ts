@@ -8,13 +8,12 @@ import {
   changePassword,
   confirmPasswordReset,
   login,
-  loginWithGoogle,
   logout,
   refresh,
   requestPasswordReset,
   verifyPasswordResetCode,
 } from './auth.controller.js';
-import { googleLoginBodySchema, loginBodySchema, refreshBodySchema } from './dto/auth.dto.js';
+import { loginBodySchema, refreshBodySchema } from './dto/auth.dto.js';
 import {
   changePasswordBodySchema,
   confirmPasswordResetBodySchema,
@@ -50,43 +49,45 @@ const passwordWorkflowLimiter = rateLimit({
   message: rateLimitMessage,
 });
 
+// Use case: Login -> credentialLimiter prevents brute-force attempts,
+// validate checks email/password format, then login controller issues tokens.
 authRouter.post(
   '/login',
   credentialLimiter,
   validate({ body: loginBodySchema }),
   asyncHandler(login),
 );
-authRouter.post(
-  '/google',
-  credentialLimiter,
-  validate({ body: googleLoginBodySchema }),
-  asyncHandler(loginWithGoogle),
-);
+// Supporting route: rotate refresh token and issue a new JWT access token.
 authRouter.post(
   '/refresh',
   sessionLimiter,
   validate({ body: refreshBodySchema }),
   asyncHandler(refresh),
 );
+// Use case: Logout -> validate refreshToken and revoke the active session.
 authRouter.post('/logout', validate({ body: refreshBodySchema }), asyncHandler(logout));
+// Use case: Reset Password (Step 1) -> generate a 6-digit OTP and send email.
 authRouter.post(
   '/password-reset/request',
   passwordWorkflowLimiter,
   validate({ body: requestPasswordResetBodySchema }),
   asyncHandler(requestPasswordReset),
 );
+// Use case: Reset Password (Step 2) -> verify that the 6-digit OTP is valid and unused.
 authRouter.post(
   '/password-reset/verify',
   passwordWorkflowLimiter,
   validate({ body: verifyPasswordResetBodySchema }),
   asyncHandler(verifyPasswordResetCode),
 );
+// Use case: Reset Password (Step 3) -> set new password and revoke all old sessions.
 authRouter.post(
   '/password-reset/confirm',
   passwordWorkflowLimiter,
   validate({ body: confirmPasswordResetBodySchema }),
   asyncHandler(confirmPasswordReset),
 );
+// Use case: Change Password -> authenticate verifies active JWT, then updates password.
 authRouter.post(
   '/change-password',
   passwordWorkflowLimiter,

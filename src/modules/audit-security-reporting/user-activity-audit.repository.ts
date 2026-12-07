@@ -10,6 +10,7 @@ export const userActivityAuditRepository = {
     });
   },
 
+  // Filter audit_logs for USER actors and return paginated records + total count.
   async list(query: ListUserActivityAuditQuery) {
     const searchTerms = query.q
       ?.split(/[^\p{L}\p{N}]+/u)
