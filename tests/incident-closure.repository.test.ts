@@ -23,6 +23,7 @@ const input = closeIncidentSchema.parse({
 });
 const incident = {
   status: 'LESSONS_LEARNED',
+  handler_user_id: 'officer',
   updated_at: new Date(input.expectedUpdatedAt),
   closed_at: null,
   incident_analysis: {

@@ -47,12 +47,32 @@ describe('riskReassessmentRequestsService.create', () => {
       incident_code: 'INC-1',
       title: 'Login',
       status: 'OPEN',
+      handler_user_id: userId,
     });
     vi.mocked(riskReassessmentRequestsRepository.findLinkedRisk).mockResolvedValue(null);
     vi.mocked(riskReassessmentRequestsRepository.findActiveRequest).mockResolvedValue(null);
     await expect(
       riskReassessmentRequestsService.create(userId, incidentId, input),
     ).rejects.toMatchObject({ code: 'RISK_NOT_LINKED' });
+  });
+  it('allows only the assigned incident handler to request reassessment', async () => {
+    vi.mocked(riskReassessmentRequestsRepository.findActor).mockResolvedValue({
+      role: 'SECURITY_OFFICER',
+      status: 'ACTIVE',
+    });
+    vi.mocked(riskReassessmentRequestsRepository.findIncident).mockResolvedValue({
+      id: incidentId,
+      incident_code: 'INC-1',
+      title: 'Login',
+      status: 'OPEN',
+      handler_user_id: '99999999-9999-4999-8999-999999999999',
+    });
+    vi.mocked(riskReassessmentRequestsRepository.findLinkedRisk).mockResolvedValue(null);
+    vi.mocked(riskReassessmentRequestsRepository.findActiveRequest).mockResolvedValue(null);
+
+    await expect(
+      riskReassessmentRequestsService.create(userId, incidentId, input),
+    ).rejects.toMatchObject({ code: 'NOT_INCIDENT_HANDLER', statusCode: 403 });
   });
   it('rejects a duplicate active request', async () => {
     vi.mocked(riskReassessmentRequestsRepository.findActor).mockResolvedValue({
@@ -64,6 +84,7 @@ describe('riskReassessmentRequestsService.create', () => {
       incident_code: 'INC-1',
       title: 'Login',
       status: 'OPEN',
+      handler_user_id: userId,
     });
     vi.mocked(riskReassessmentRequestsRepository.findLinkedRisk).mockResolvedValue({
       risks: { id: riskId, risk_code: 'RISK-1', title: 'Compromise', status: 'OPEN' },
@@ -91,6 +112,7 @@ describe('riskReassessmentRequestsService.history', () => {
       incident_code: 'INC-1',
       title: 'Login',
       status: 'OPEN',
+      handler_user_id: userId,
     });
     const requestedAt = new Date('2026-10-01T02:00:00.000Z');
     vi.mocked(riskReassessmentRequestsRepository.listHistory).mockResolvedValue({

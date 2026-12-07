@@ -1,5 +1,6 @@
 import { prisma } from '../../database/prisma.js';
 import type { IncidentAssetOptionsQuery } from './dto/link-incident-asset.dto.js';
+import { requireIncidentHandler } from './incident-handler-authorization.js';
 
 export const incidentAssetsRepository = {
   // Load the account fields required for service authorization.
@@ -70,20 +71,38 @@ export const incidentAssetsRepository = {
 
   // Insert the many-to-many incident-asset relationship and return its summary.
   link(incidentId: string, assetId: string, linkedBy: string) {
-    return prisma.incident_assets.create({
-      data: { incident_id: incidentId, asset_id: assetId, linked_by: linkedBy },
-      select: {
-        linked_at: true,
-        incidents: { select: { id: true, incident_code: true, title: true } },
-        assets: { select: { id: true, asset_code: true, name: true, criticality: true } },
-      },
+    return prisma.$transaction(async (transaction) => {
+      const incident = await transaction.incidents.findUnique({
+        where: { id: incidentId },
+        select: { handler_user_id: true, status: true },
+      });
+      if (!incident) return null;
+      requireIncidentHandler(incident.handler_user_id, linkedBy);
+      if (incident.status === 'CLOSED') return 'CLOSED' as const;
+      return transaction.incident_assets.create({
+        data: { incident_id: incidentId, asset_id: assetId, linked_by: linkedBy },
+        select: {
+          linked_at: true,
+          incidents: { select: { id: true, incident_code: true, title: true } },
+          assets: { select: { id: true, asset_code: true, name: true, criticality: true } },
+        },
+      });
     });
   },
 
   // Remove one existing incident-to-asset relationship.
-  unlink(incidentId: string, assetId: string) {
-    return prisma.incident_assets.deleteMany({
-      where: { incident_id: incidentId, asset_id: assetId },
+  unlink(incidentId: string, assetId: string, actorUserId: string) {
+    return prisma.$transaction(async (transaction) => {
+      const incident = await transaction.incidents.findUnique({
+        where: { id: incidentId },
+        select: { handler_user_id: true, status: true },
+      });
+      if (!incident) return null;
+      requireIncidentHandler(incident.handler_user_id, actorUserId);
+      if (incident.status === 'CLOSED') return 'CLOSED' as const;
+      return transaction.incident_assets.deleteMany({
+        where: { incident_id: incidentId, asset_id: assetId },
+      });
     });
   },
 };

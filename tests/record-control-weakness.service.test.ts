@@ -44,11 +44,32 @@ describe('controlWeaknessesService.record', () => {
       incident_code: 'INC-1',
       title: 'Login',
       status: 'OPEN',
+      handler_user_id: userId,
     });
     vi.mocked(controlWeaknessesRepository.findLinkedControl).mockResolvedValue(null);
     vi.mocked(controlWeaknessesRepository.findOpenWeakness).mockResolvedValue(null);
     await expect(controlWeaknessesService.record(userId, incidentId, input)).rejects.toMatchObject({
       code: 'CONTROL_NOT_LINKED',
+    });
+  });
+  it('allows only the assigned incident handler to record a weakness', async () => {
+    vi.mocked(controlWeaknessesRepository.findActor).mockResolvedValue({
+      role: 'SECURITY_OFFICER',
+      status: 'ACTIVE',
+    });
+    vi.mocked(controlWeaknessesRepository.findIncident).mockResolvedValue({
+      id: incidentId,
+      incident_code: 'INC-1',
+      title: 'Login',
+      status: 'OPEN',
+      handler_user_id: '99999999-9999-4999-8999-999999999999',
+    });
+    vi.mocked(controlWeaknessesRepository.findLinkedControl).mockResolvedValue(null);
+    vi.mocked(controlWeaknessesRepository.findOpenWeakness).mockResolvedValue(null);
+
+    await expect(controlWeaknessesService.record(userId, incidentId, input)).rejects.toMatchObject({
+      code: 'NOT_INCIDENT_HANDLER',
+      statusCode: 403,
     });
   });
   it('rejects a duplicate open weakness', async () => {
@@ -61,6 +82,7 @@ describe('controlWeaknessesService.record', () => {
       incident_code: 'INC-1',
       title: 'Login',
       status: 'OPEN',
+      handler_user_id: userId,
     });
     vi.mocked(controlWeaknessesRepository.findLinkedControl).mockResolvedValue({
       security_controls: {
@@ -92,6 +114,7 @@ describe('controlWeaknessesService.history', () => {
       incident_code: 'INC-1',
       title: 'Login',
       status: 'OPEN',
+      handler_user_id: userId,
     });
     const identifiedAt = new Date('2026-10-01T02:00:00.000Z');
     vi.mocked(controlWeaknessesRepository.listHistory).mockResolvedValue({

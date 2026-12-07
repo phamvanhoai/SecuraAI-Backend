@@ -28,6 +28,7 @@ beforeEach(() => {
   tx.incidents.findUnique.mockResolvedValue({
     status: 'CONTAINMENT',
     updated_at: new Date(input.expectedUpdatedAt),
+    handler_user_id: 'officer',
   });
   tx.incident_actions.count.mockResolvedValue(1);
   tx.incidents.update.mockResolvedValue({ status: 'ERADICATION' });
@@ -61,6 +62,24 @@ it.each(['ADMIN', 'EXECUTIVE', 'EMPLOYEE'])('rejects %s transaction writes', asy
   ).rejects.toMatchObject({ statusCode: 403 });
   expect(tx.incidents.update).not.toHaveBeenCalled();
 });
+it.each([
+  [null, 'INCIDENT_HANDLER_REQUIRED', 409],
+  ['another-officer', 'NOT_INCIDENT_HANDLER', 403],
+])(
+  'requires the assigned handler before changing phase',
+  async (handlerUserId, code, statusCode) => {
+    tx.incidents.findUnique.mockResolvedValue({
+      status: 'CONTAINMENT',
+      updated_at: new Date(input.expectedUpdatedAt),
+      handler_user_id: handlerUserId,
+    });
+    await expect(
+      incidentProgressRepository.update('officer', 'incident', input),
+    ).rejects.toMatchObject({ code, statusCode });
+    expect(tx.incidents.update).not.toHaveBeenCalled();
+    expect(tx.audit_logs.create).not.toHaveBeenCalled();
+  },
+);
 it('rejects stale state before changing anything', async () => {
   await expect(
     incidentProgressRepository.update('officer', 'incident', { ...input, expectedStatus: 'open' }),
@@ -96,6 +115,7 @@ it('audits recovery verification as an officer attestation, not an action-count 
   tx.incidents.findUnique.mockResolvedValue({
     status: 'RECOVERY',
     updated_at: new Date(input.expectedUpdatedAt),
+    handler_user_id: 'officer',
   });
   tx.incident_actions.count.mockResolvedValue(0);
   await incidentProgressRepository.update('officer', 'incident', {

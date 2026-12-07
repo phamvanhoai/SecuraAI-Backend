@@ -1,5 +1,6 @@
 import { prisma } from '../../database/prisma.js';
 import type { IncidentRiskOptionsQuery } from './dto/link-incident-risk.dto.js';
+import { requireIncidentHandler } from './incident-handler-authorization.js';
 export const incidentRisksRepository = {
   // Load the account fields required for service authorization.
   findActor(userId: string) {
@@ -59,21 +60,39 @@ export const incidentRisksRepository = {
   },
   // Insert the many-to-many incident-risk relationship.
   link(incidentId: string, riskId: string, linkedBy: string) {
-    return prisma.incident_risks.create({
-      data: { incident_id: incidentId, risk_id: riskId, linked_by: linkedBy },
-      select: {
-        linked_at: true,
-        incidents: { select: { id: true, incident_code: true, title: true } },
-        risks: {
-          select: { id: true, risk_code: true, title: true, status: true, review_date: true },
+    return prisma.$transaction(async (transaction) => {
+      const incident = await transaction.incidents.findUnique({
+        where: { id: incidentId },
+        select: { handler_user_id: true, status: true },
+      });
+      if (!incident) return null;
+      requireIncidentHandler(incident.handler_user_id, linkedBy);
+      if (incident.status === 'CLOSED') return 'CLOSED' as const;
+      return transaction.incident_risks.create({
+        data: { incident_id: incidentId, risk_id: riskId, linked_by: linkedBy },
+        select: {
+          linked_at: true,
+          incidents: { select: { id: true, incident_code: true, title: true } },
+          risks: {
+            select: { id: true, risk_code: true, title: true, status: true, review_date: true },
+          },
         },
-      },
+      });
     });
   },
   // Remove one existing incident-to-risk relationship.
-  unlink(incidentId: string, riskId: string) {
-    return prisma.incident_risks.deleteMany({
-      where: { incident_id: incidentId, risk_id: riskId },
+  unlink(incidentId: string, riskId: string, actorUserId: string) {
+    return prisma.$transaction(async (transaction) => {
+      const incident = await transaction.incidents.findUnique({
+        where: { id: incidentId },
+        select: { handler_user_id: true, status: true },
+      });
+      if (!incident) return null;
+      requireIncidentHandler(incident.handler_user_id, actorUserId);
+      if (incident.status === 'CLOSED') return 'CLOSED' as const;
+      return transaction.incident_risks.deleteMany({
+        where: { incident_id: incidentId, risk_id: riskId },
+      });
     });
   },
 };

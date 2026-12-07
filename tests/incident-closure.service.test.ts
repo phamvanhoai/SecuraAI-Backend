@@ -21,6 +21,7 @@ beforeEach(() => {
   mocks.actor.mockResolvedValue({ role: 'SECURITY_OFFICER', status: 'ACTIVE' });
   mocks.incident.mockResolvedValue({
     status: 'LESSONS_LEARNED',
+    handler_user_id: 'officer',
     updated_at: new Date(input.expectedUpdatedAt),
     closed_at: null,
     incident_analysis: {
@@ -37,6 +38,26 @@ it('returns backend readiness, no invented closure metadata', async () => {
     canClose: true,
     closure: null,
     closedAt: null,
+  });
+});
+it.each([
+  [null, 'Assign a handler before closing this incident.'],
+  ['another-officer', 'Only the assigned handler can close this incident.'],
+])('exposes why a non-handler cannot close', async (handlerUserId, restriction) => {
+  mocks.incident.mockResolvedValue({
+    status: 'LESSONS_LEARNED',
+    handler_user_id: handlerUserId,
+    updated_at: new Date(input.expectedUpdatedAt),
+    closed_at: null,
+    incident_analysis: {
+      root_cause: 'Cause',
+      lessons_learned: 'Lessons',
+      improvement_actions: 'Recommendations',
+    },
+  });
+  await expect(incidentClosureService.current('officer', 'incident')).resolves.toMatchObject({
+    canClose: false,
+    restriction,
   });
 });
 it('allows executives to review but not close', async () => {
@@ -75,6 +96,7 @@ it('rejects missing incident and reads retained audit safely', async () => {
   });
   mocks.incident.mockResolvedValue({
     status: 'CLOSED',
+    handler_user_id: 'user',
     updated_at: new Date(),
     closed_at: new Date(),
     incident_analysis: null,

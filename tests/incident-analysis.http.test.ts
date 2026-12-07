@@ -43,7 +43,11 @@ const record = {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.findActor.mockResolvedValue({ role: 'SECURITY_OFFICER', status: 'ACTIVE' });
-  mocks.findIncident.mockResolvedValue({ status: 'LESSONS_LEARNED', incident_analysis: null });
+  mocks.findIncident.mockResolvedValue({
+    status: 'LESSONS_LEARNED',
+    handler_user_id: id,
+    incident_analysis: null,
+  });
   mocks.save.mockResolvedValue({ outcome: 'saved', analysis: record });
   mocks.history.mockResolvedValue([
     1,
@@ -67,6 +71,18 @@ it('reads empty findings with capability and saves server-owned analyst', async 
   expect(saved.body.data).toMatchObject({ ...findings, analyzedBy: { id, name: 'Officer' } });
   expect(mocks.save).toHaveBeenCalledWith(id, id, input);
 });
+it.each([
+  [null, 'Assign a handler before documenting findings.'],
+  ['cc641a6e-6c63-4cf0-b626-34307fb36a89', 'Only the assigned handler can document findings.'],
+])('exposes why a non-handler cannot edit findings', async (handlerUserId, editRestriction) => {
+  mocks.findIncident.mockResolvedValue({
+    status: 'LESSONS_LEARNED',
+    handler_user_id: handlerUserId,
+    incident_analysis: null,
+  });
+  const response = await request(app).get(url).auth(token, { type: 'bearer' });
+  expect(response.body.data).toMatchObject({ canEdit: false, editRestriction });
+});
 it.each(['ADMIN', 'EMPLOYEE', 'EXECUTIVE'])('denies %s writes', async (role) => {
   mocks.findActor.mockResolvedValue({ role, status: 'ACTIVE' });
   expect((await request(app).patch(url).auth(token, { type: 'bearer' }).send(input)).status).toBe(
@@ -76,7 +92,11 @@ it.each(['ADMIN', 'EMPLOYEE', 'EXECUTIVE'])('denies %s writes', async (role) => 
 });
 it('allows Executive read but exposes no edit capability', async () => {
   mocks.findActor.mockResolvedValue({ role: 'EXECUTIVE', status: 'ACTIVE' });
-  mocks.findIncident.mockResolvedValue({ status: 'CLOSED', incident_analysis: record });
+  mocks.findIncident.mockResolvedValue({
+    status: 'CLOSED',
+    handler_user_id: id,
+    incident_analysis: record,
+  });
   const res = await request(app).get(url).auth(token, { type: 'bearer' });
   expect(res.status).toBe(200);
   expect(res.body.data.canEdit).toBe(false);
@@ -91,7 +111,7 @@ it('allows Executive read but exposes no edit capability', async () => {
 it.each(['OPEN', 'TRIAGE', 'CONTAINMENT', 'ERADICATION', 'RECOVERY', 'CLOSED'])(
   'makes %s read-only',
   async (status) => {
-    mocks.findIncident.mockResolvedValue({ status, incident_analysis: null });
+    mocks.findIncident.mockResolvedValue({ status, handler_user_id: id, incident_analysis: null });
     const res = await request(app).get(url).auth(token, { type: 'bearer' });
     expect(res.body.data.canEdit).toBe(false);
   },
@@ -128,7 +148,11 @@ it.each([
   );
 });
 it('returns INCIDENT_CLOSED for a form submitted after closure while retaining reads', async () => {
-  mocks.findIncident.mockResolvedValue({ status: 'CLOSED', incident_analysis: record });
+  mocks.findIncident.mockResolvedValue({
+    status: 'CLOSED',
+    handler_user_id: id,
+    incident_analysis: record,
+  });
   const review = await request(app).get(url).auth(token, { type: 'bearer' });
   expect(review.body.data.canEdit).toBe(false);
   expect(review.body.data.analysis).toMatchObject(findings);

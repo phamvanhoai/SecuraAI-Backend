@@ -929,7 +929,6 @@ export const openApiSpec = {
                     maxLength: 2000,
                     description: 'Optional; empty or 20-2000 characters after trimming.',
                   },
-
                 },
               },
             },
@@ -949,19 +948,30 @@ export const openApiSpec = {
     },
     '/assets/{assetId}/dependency-options': {
       get: {
-        tags: ['IT Asset Management'], summary: 'Search asset dependency options with cycle eligibility',
-        description: 'Active Security Officer only, for an active asset. Returns the latest 10 active assets excluding itself; q searches code/name. canSelect is false for candidates with a dependency path back to the edited asset; blockedReason and cyclePath explain why. This is advisory: PUT context rechecks cycles transactionally at save time. No pagination.',
+        tags: ['IT Asset Management'],
+        summary: 'Search asset dependency options with cycle eligibility',
+        description:
+          'Active Security Officer only, for an active asset. Returns the latest 10 active assets excluding itself; q searches code/name. canSelect is false for candidates with a dependency path back to the edited asset; blockedReason and cyclePath explain why. This is advisory: PUT context rechecks cycles transactionally at save time. No pagination.',
         security: [{ bearerAuth: [] }],
         parameters: [
-          { name: 'assetId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          {
+            name: 'assetId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
           { name: 'q', in: 'query', schema: { type: 'string', maxLength: 100 } },
         ],
         responses: {
           '200': {
-            description: 'Envelope data.items contains up to 10 objects: id, assetCode, name, status, canSelect (boolean), blockedReason (string or null), and cyclePath (string array). Blocked options remain visible.',
+            description:
+              'Envelope data.items contains up to 10 objects: id, assetCode, name, status, canSelect (boolean), blockedReason (string or null), and cyclePath (string array). Blocked options remain visible.',
           },
-          '401': { description: 'Authentication required' }, '403': { description: 'Security Officer required' },
-          '404': { description: 'Asset not found' }, '409': { description: 'Asset archived' }, '422': { description: 'Invalid asset ID or search' },
+          '401': { description: 'Authentication required' },
+          '403': { description: 'Security Officer required' },
+          '404': { description: 'Asset not found' },
+          '409': { description: 'Asset archived' },
+          '422': { description: 'Invalid asset ID or search' },
         },
       },
     },
@@ -1004,7 +1014,14 @@ export const openApiSpec = {
                 additionalProperties: false,
                 required: ['reason', 'confirmationCode'],
                 properties: {
-                  confirmationCode: { type: 'string', minLength: 1, maxLength: 100, description: 'Exact asset code; checked inside the archive transaction.' }, reason: { type: 'string', minLength: 20, maxLength: 1000 } },
+                  confirmationCode: {
+                    type: 'string',
+                    minLength: 1,
+                    maxLength: 100,
+                    description: 'Exact asset code; checked inside the archive transaction.',
+                  },
+                  reason: { type: 'string', minLength: 20, maxLength: 1000 },
+                },
               },
             },
           },
@@ -1018,7 +1035,10 @@ export const openApiSpec = {
             description:
               'Already archived, active dependent assets, or concurrent changes. Dependency message lists up to 20 asset codes/names.',
           },
-          '422': { description: 'Missing/invalid reason or confirmation code; ASSET_CONFIRMATION_MISMATCH when the code does not match' },
+          '422': {
+            description:
+              'Missing/invalid reason or confirmation code; ASSET_CONFIRMATION_MISMATCH when the code does not match',
+          },
           '503': { description: 'Transaction timeout; retry' },
         },
       },
@@ -2050,7 +2070,7 @@ export const openApiSpec = {
         tags: ['Incident Management'],
         summary: 'Record containment action',
         description:
-          'Active Security Officers only. Appends a CONTAINMENT action and audit atomically using existing V2 incident_actions. Performer is the signed-in user. Requires current CONTAINMENT or a later non-closed phase; earlier phases return 409 INCIDENT_PHASE_REQUIRED. Status never changes. Closed incidents reject writes. Times must not be in the future.',
+          'Only the active Security Officer assigned as this incident handler may append a CONTAINMENT action. The action and audit are saved atomically using existing V2 incident_actions. An unassigned incident returns 409 INCIDENT_HANDLER_REQUIRED; another Security Officer returns 403 NOT_INCIDENT_HANDLER. Requires current CONTAINMENT or a later non-closed phase; earlier phases return 409 INCIDENT_PHASE_REQUIRED. Status never changes. Closed incidents reject writes. Times must not be in the future.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -2082,9 +2102,11 @@ export const openApiSpec = {
               'Success envelope: id, phase=containment, description, performedAt, recordedAt, performedBy (id/name)',
           },
           '401': { description: 'Authentication required' },
-          '403': { description: 'Active Security Officer required' },
+          '403': { description: 'Active Security Officer and assigned handler required' },
           '404': { description: 'Incident not found' },
-          '409': { description: 'Closed incident or concurrent update' },
+          '409': {
+            description: 'Handler required, wrong phase, closed incident or concurrent update',
+          },
           '422': { description: 'Invalid description or performed time' },
         },
       },
@@ -2126,7 +2148,7 @@ export const openApiSpec = {
         tags: ['Incident Management'],
         summary: 'Record eradication action',
         description:
-          'Active Security Officers only. Appends an ERADICATION action and audit atomically using existing V2 incident_actions. Performer is the signed-in user. Requires current ERADICATION or a later non-closed phase; earlier phases return 409 INCIDENT_PHASE_REQUIRED. Status never changes. Closed incidents reject writes. Times must not be in the future.',
+          'Only the active Security Officer assigned as this incident handler may append an ERADICATION action. The action and audit are saved atomically using existing V2 incident_actions. An unassigned incident returns 409 INCIDENT_HANDLER_REQUIRED; another Security Officer returns 403 NOT_INCIDENT_HANDLER. Requires current ERADICATION or a later non-closed phase; earlier phases return 409 INCIDENT_PHASE_REQUIRED. Status never changes. Closed incidents reject writes. Times must not be in the future.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -2158,9 +2180,11 @@ export const openApiSpec = {
               'Success envelope: id, phase=eradication, description, performedAt, recordedAt, performedBy (id/name)',
           },
           '401': { description: 'Authentication required' },
-          '403': { description: 'Active Security Officer required' },
+          '403': { description: 'Active Security Officer and assigned handler required' },
           '404': { description: 'Incident not found' },
-          '409': { description: 'Closed incident or concurrent update' },
+          '409': {
+            description: 'Handler required, wrong phase, closed incident or concurrent update',
+          },
           '422': { description: 'Invalid description or performed time' },
         },
       },
@@ -2202,7 +2226,7 @@ export const openApiSpec = {
         tags: ['Incident Management'],
         summary: 'Record recovery action',
         description:
-          'Active Security Officers only. Appends a RECOVERY action and audit atomically using existing V2 incident_actions. Performer is the signed-in user. Requires RECOVERY or LESSONS_LEARNED; earlier phases return 409 INCIDENT_PHASE_REQUIRED. Status never changes. Confirm verified recovery through PATCH /incidents/{incidentId}/progress separately. Closed incidents reject writes. Times must not be in the future.',
+          'Only the active Security Officer assigned as this incident handler may append a RECOVERY action. The action and audit are saved atomically using existing V2 incident_actions. An unassigned incident returns 409 INCIDENT_HANDLER_REQUIRED; another Security Officer returns 403 NOT_INCIDENT_HANDLER. Requires RECOVERY or LESSONS_LEARNED; earlier phases return 409 INCIDENT_PHASE_REQUIRED. Status never changes. Confirm verified recovery through PATCH /incidents/{incidentId}/progress separately. Closed incidents reject writes. Times must not be in the future.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -2234,9 +2258,11 @@ export const openApiSpec = {
               'Success envelope: id, phase=recovery, description, performedAt, recordedAt, performedBy (id/name)',
           },
           '401': { description: 'Authentication required' },
-          '403': { description: 'Active Security Officer required' },
+          '403': { description: 'Active Security Officer and assigned handler required' },
           '404': { description: 'Incident not found' },
-          '409': { description: 'Closed incident or concurrent update' },
+          '409': {
+            description: 'Handler required, wrong phase, closed incident or concurrent update',
+          },
           '422': { description: 'Invalid description or performed time' },
         },
       },
@@ -2990,7 +3016,10 @@ export const openApiSpec = {
         ],
         responses: {
           '200': { description: 'Acknowledgement recorded or existing acknowledgement returned' },
-          '409': { description: 'Published version changed; refresh and read the current version before confirming' },
+          '409': {
+            description:
+              'Published version changed; refresh and read the current version before confirming',
+          },
           '401': { description: 'Authentication required' },
           '403': { description: 'Employee role required' },
           '404': { description: 'Current published policy version not found' },
@@ -3641,15 +3670,29 @@ export const openApiSpec = {
       post: {
         tags: ['Policy Management'],
         summary: 'Approve a reviewed policy for publication',
-        description: 'Active Admin only. Moves WAITING_APPROVAL to APPROVED and records the APPROVED policy decision. Atomically appends POLICY_APPROVED to audit_logs with the actor, decision time and locked before/after status; audit failure rolls back the decision. Publication is a separate step.',
+        description:
+          'Active Admin only. Moves WAITING_APPROVAL to APPROVED and records the APPROVED policy decision. Atomically appends POLICY_APPROVED to audit_logs with the actor, decision time and locked before/after status; audit failure rolls back the decision. Publication is a separate step.',
         security: [{ bearerAuth: [] }],
         parameters: [
-          { name: 'policyId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
-          { name: 'versionId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          {
+            name: 'policyId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+          {
+            name: 'versionId',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
         ],
         responses: {
-          '200': { description: 'Approved policy and decision returned in the success/data envelope' },
-          '401': { description: 'Authentication required' }, '403': { description: 'Admin role required' },
+          '200': {
+            description: 'Approved policy and decision returned in the success/data envelope',
+          },
+          '401': { description: 'Authentication required' },
+          '403': { description: 'Admin role required' },
           '404': { description: 'Submitted policy draft not found' },
           '409': { description: 'Review required or version changed concurrently' },
           '422': { description: 'Invalid policy or version ID' },

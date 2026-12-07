@@ -2,6 +2,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import type { RecordControlWeaknessInput } from './dto/record-control-weakness.dto.js';
 import type { ControlWeaknessHistoryQuery } from './dto/record-control-weakness.dto.js';
 import { controlWeaknessesRepository } from './control-weaknesses.repository.js';
+import { requireIncidentHandler } from './incident-handler-authorization.js';
 // Require an active Security Officer for control-weakness operations.
 async function requireSecurityOfficer(userId: string) {
   const actor = await controlWeaknessesRepository.findActor(userId);
@@ -94,6 +95,7 @@ export const controlWeaknessesService = {
       controlWeaknessesRepository.findOpenWeakness(incidentId, input.controlId),
     ]);
     if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
+    requireIncidentHandler(incident.handler_user_id, userId);
     if (incident.status === 'CLOSED')
       throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     if (!link)
@@ -109,6 +111,9 @@ export const controlWeaknessesService = {
         'An open control weakness already exists for this incident and control',
       );
     const finding = await controlWeaknessesRepository.create(incidentId, userId, input);
+    if (!finding) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
+    if (finding === 'CLOSED')
+      throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     return {
       id: finding.id,
       findingType: finding.finding_type.toLowerCase(),

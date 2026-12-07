@@ -5,6 +5,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import { incidentViewSelect } from './incidents.repository.js';
 import { validatePhaseTransition } from './incident-workflow.js';
 import type { IncidentProgress } from './dto/incident-progress.dto.js';
+import { requireIncidentHandler } from './incident-handler-authorization.js';
 
 const statuses = {
   triage: 'TRIAGE',
@@ -27,9 +28,10 @@ export const incidentProgressRepository = {
         await tx.$queryRaw`SELECT id FROM public.incidents WHERE id = ${incidentId}::uuid FOR UPDATE`;
         const incident = await tx.incidents.findUnique({
           where: { id: incidentId },
-          select: { status: true, updated_at: true },
+          select: { status: true, updated_at: true, handler_user_id: true },
         });
         if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
+        requireIncidentHandler(incident.handler_user_id, userId);
         if (
           incident.status.toLowerCase() !== input.expectedStatus ||
           incident.updated_at.getTime() !== new Date(input.expectedUpdatedAt).getTime()
