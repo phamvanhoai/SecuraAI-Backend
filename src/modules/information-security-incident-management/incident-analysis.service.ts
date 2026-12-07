@@ -31,7 +31,11 @@ export const incidentAnalysisService = {
     const actor = await requireViewer(userId);
     const incident = await incidentAnalysisRepository.findIncident(incidentId);
     if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
-    const canEdit = actor.role === 'SECURITY_OFFICER' && incident.status === 'LESSONS_LEARNED';
+    const isAssignedHandler = incident.handler_user_id === userId;
+    const canEdit =
+      actor.role === 'SECURITY_OFFICER' &&
+      isAssignedHandler &&
+      incident.status === 'LESSONS_LEARNED';
     return {
       analysis: incident.incident_analysis ? mapAnalysis(incident.incident_analysis) : null,
       canEdit,
@@ -39,9 +43,13 @@ export const incidentAnalysisService = {
         ? null
         : actor.role !== 'SECURITY_OFFICER'
           ? 'Only Security Officers can document findings.'
-          : incident.status === 'CLOSED'
-            ? 'This incident is closed. Findings and history are read-only.'
-            : 'Findings can be saved when the incident reaches Lessons learned.',
+          : !incident.handler_user_id
+            ? 'Assign a handler before documenting findings.'
+            : !isAssignedHandler
+              ? 'Only the assigned handler can document findings.'
+              : incident.status === 'CLOSED'
+                ? 'This incident is closed. Findings and history are read-only.'
+                : 'Findings can be saved when the incident reaches Lessons learned.',
     };
   },
   // Read paginated audit snapshots for this incident workflow.

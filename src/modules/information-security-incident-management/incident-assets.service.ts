@@ -23,7 +23,8 @@ export const incidentAssetsService = {
       query,
     );
     if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
-    if (incident.status === 'CLOSED') throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
+    if (incident.status === 'CLOSED')
+      throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     return {
       incident: {
         id: incident.id,
@@ -57,11 +58,15 @@ export const incidentAssetsService = {
       incidentAssetsRepository.findActiveAsset(input.assetId),
     ]);
     if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
-    if (incident.status === 'CLOSED') throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
+    if (incident.status === 'CLOSED')
+      throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     if (!asset) throw new AppError(404, 'ASSET_NOT_FOUND', 'Active asset not found');
 
     try {
       const link = await incidentAssetsRepository.link(incidentId, input.assetId, userId);
+      if (!link) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
+      if (link === 'CLOSED')
+        throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
       return {
         incident: {
           id: link.incidents.id,
@@ -93,7 +98,10 @@ export const incidentAssetsService = {
     const incident = await incidentAssetsRepository.findIncident(incidentId);
     if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
 
-    const result = await incidentAssetsRepository.unlink(incidentId, assetId);
+    const result = await incidentAssetsRepository.unlink(incidentId, assetId, userId);
+    if (!result) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
+    if (result === 'CLOSED')
+      throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     if (result.count === 0)
       throw new AppError(
         404,

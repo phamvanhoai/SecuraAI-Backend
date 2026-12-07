@@ -23,13 +23,21 @@ const input = {
 beforeEach(() => {
   vi.resetAllMocks();
   tx.users.findUnique.mockResolvedValue({ role: 'SECURITY_OFFICER', status: 'ACTIVE' });
-  tx.incidents.findUnique.mockResolvedValue({ status: 'LESSONS_LEARNED', incident_analysis: null });
+  tx.incidents.findUnique.mockResolvedValue({
+    status: 'LESSONS_LEARNED',
+    handler_user_id: 'officer',
+    incident_analysis: null,
+  });
   tx.incident_analysis.upsert.mockResolvedValue({ id: 'analysis' });
 });
 it.each(['LESSONS_LEARNED'])(
   'upserts one analysis and atomic audit in %s without changing status',
   async (status) => {
-    tx.incidents.findUnique.mockResolvedValue({ status, incident_analysis: null });
+    tx.incidents.findUnique.mockResolvedValue({
+      status,
+      handler_user_id: 'officer',
+      incident_analysis: null,
+    });
     expect(await incidentAnalysisRepository.save('officer', 'incident', input)).toMatchObject({
       outcome: 'saved',
     });
@@ -72,6 +80,7 @@ it('preserves previous findings in audit and updates existing row', async () => 
   };
   tx.incidents.findUnique.mockResolvedValue({
     status: 'LESSONS_LEARNED',
+    handler_user_id: 'officer',
     incident_analysis: previous,
   });
   await incidentAnalysisRepository.save('officer', 'incident', {
@@ -93,7 +102,11 @@ it('preserves previous findings in audit and updates existing row', async () => 
 it.each(['OPEN', 'TRIAGE', 'CONTAINMENT', 'ERADICATION', 'RECOVERY'])(
   'rejects %s before writing',
   async (status) => {
-    tx.incidents.findUnique.mockResolvedValue({ status, incident_analysis: null });
+    tx.incidents.findUnique.mockResolvedValue({
+      status,
+      handler_user_id: 'officer',
+      incident_analysis: null,
+    });
     expect(await incidentAnalysisRepository.save('officer', 'incident', input)).toEqual({
       outcome: 'not_ready',
     });
@@ -103,6 +116,7 @@ it.each(['OPEN', 'TRIAGE', 'CONTAINMENT', 'ERADICATION', 'RECOVERY'])(
 it('rejects stale updates and races creating the first record', async () => {
   tx.incidents.findUnique.mockResolvedValue({
     status: 'LESSONS_LEARNED',
+    handler_user_id: 'officer',
     incident_analysis: { updated_at: new Date('2026-01-01') },
   });
   expect(await incidentAnalysisRepository.save('officer', 'incident', input)).toEqual({
@@ -131,7 +145,11 @@ it('rechecks active role and missing incident within transaction', async () => {
 it.each([null, { updated_at: new Date('2026-01-01'), root_cause: 'Saved cause' }])(
   'rejects both new and amended RCA on closed incidents after locking',
   async (previous) => {
-    tx.incidents.findUnique.mockResolvedValue({ status: 'CLOSED', incident_analysis: previous });
+    tx.incidents.findUnique.mockResolvedValue({
+      status: 'CLOSED',
+      handler_user_id: 'officer',
+      incident_analysis: previous,
+    });
     expect(
       await incidentAnalysisRepository.save('officer', 'incident', {
         ...input,

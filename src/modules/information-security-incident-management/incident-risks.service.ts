@@ -32,7 +32,8 @@ export const incidentRisksService = {
     await requireSecurityOfficer(userId);
     const { incident, risks, total } = await incidentRisksRepository.findOptions(incidentId, query);
     if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
-    if (incident.status === 'CLOSED') throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
+    if (incident.status === 'CLOSED')
+      throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     return {
       incident: {
         id: incident.id,
@@ -60,10 +61,14 @@ export const incidentRisksService = {
       incidentRisksRepository.findRisk(input.riskId),
     ]);
     if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
-    if (incident.status === 'CLOSED') throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
+    if (incident.status === 'CLOSED')
+      throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     if (!risk) throw new AppError(404, 'RISK_NOT_FOUND', 'Existing risk not found');
     try {
       const link = await incidentRisksRepository.link(incidentId, input.riskId, userId);
+      if (!link) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
+      if (link === 'CLOSED')
+        throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
       return {
         incident: {
           id: link.incidents.id,
@@ -88,7 +93,10 @@ export const incidentRisksService = {
     await requireSecurityOfficer(userId);
     const incident = await incidentRisksRepository.findIncident(incidentId);
     if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
-    const result = await incidentRisksRepository.unlink(incidentId, riskId);
+    const result = await incidentRisksRepository.unlink(incidentId, riskId, userId);
+    if (!result) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
+    if (result === 'CLOSED')
+      throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     if (result.count === 0)
       throw new AppError(
         404,

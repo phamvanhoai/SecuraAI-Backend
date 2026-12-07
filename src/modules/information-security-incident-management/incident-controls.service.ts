@@ -38,7 +38,8 @@ export const incidentControlsService = {
       query,
     );
     if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
-    if (incident.status === 'CLOSED') throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
+    if (incident.status === 'CLOSED')
+      throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     return {
       incident: {
         id: incident.id,
@@ -66,10 +67,14 @@ export const incidentControlsService = {
       incidentControlsRepository.findControl(input.controlId),
     ]);
     if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
-    if (incident.status === 'CLOSED') throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
+    if (incident.status === 'CLOSED')
+      throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     if (!control) throw new AppError(404, 'CONTROL_NOT_FOUND', 'Security control not found');
     try {
       const link = await incidentControlsRepository.link(incidentId, input.controlId, userId);
+      if (!link) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
+      if (link === 'CLOSED')
+        throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
       return {
         incident: {
           id: link.incidents.id,
@@ -94,7 +99,10 @@ export const incidentControlsService = {
     await requireSecurityOfficer(userId);
     const incident = await incidentControlsRepository.findIncident(incidentId);
     if (!incident) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
-    const result = await incidentControlsRepository.unlink(incidentId, controlId);
+    const result = await incidentControlsRepository.unlink(incidentId, controlId, userId);
+    if (!result) throw new AppError(404, 'INCIDENT_NOT_FOUND', 'Incident not found');
+    if (result === 'CLOSED')
+      throw new AppError(409, 'INCIDENT_CLOSED', 'Closed incidents are read-only');
     if (result.count === 0)
       throw new AppError(
         404,

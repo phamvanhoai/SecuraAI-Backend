@@ -6,6 +6,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import type { ViewIncidentsQuery } from './dto/view-incidents.dto.js';
 import type { ClassifyIncidentSeverity } from './dto/classify-incident-severity.dto.js';
 import type { AssignIncidentHandler } from './dto/assign-incident-handler.dto.js';
+import { requireIncidentHandler } from './incident-handler-authorization.js';
 import type { RecordRecoveryAction } from './dto/record-recovery-action.dto.js';
 import { requireRecordPhase } from './incident-workflow.js';
 import { relatedTitleTerms } from './incident-related.js';
@@ -84,20 +85,41 @@ export const incidentDetailSelect = {
   },
   incident_controls: {
     orderBy: [{ linked_at: 'asc' as const }, { control_id: 'asc' as const }],
-    select: { linked_at: true, security_controls: { select: { id: true, control_code: true, name: true } } },
+    select: {
+      linked_at: true,
+      security_controls: { select: { id: true, control_code: true, name: true } },
+    },
   },
   incident_risks: {
     orderBy: [{ linked_at: 'asc' as const }, { risk_id: 'asc' as const }],
-    select: { linked_at: true, risks: { select: { id: true, risk_code: true, title: true, status: true } } },
+    select: {
+      linked_at: true,
+      risks: { select: { id: true, risk_code: true, title: true, status: true } },
+    },
   },
   control_findings: {
     where: { finding_type: 'CONTROL_WEAKNESS' },
     orderBy: [{ identified_at: 'asc' as const }, { id: 'asc' as const }],
-    select: { id: true, severity: true, description: true, status: true, identified_at: true, security_controls: { select: { id: true, control_code: true, name: true } } },
+    select: {
+      id: true,
+      severity: true,
+      description: true,
+      status: true,
+      identified_at: true,
+      security_controls: { select: { id: true, control_code: true, name: true } },
+    },
   },
   risk_reassessment_requests: {
     orderBy: [{ requested_at: 'asc' as const }, { id: 'asc' as const }],
-    select: { id: true, reason: true, status: true, requested_at: true, reviewed_at: true, review_comment: true, risks: { select: { id: true, risk_code: true, title: true } } },
+    select: {
+      id: true,
+      reason: true,
+      status: true,
+      requested_at: true,
+      reviewed_at: true,
+      review_comment: true,
+      risks: { select: { id: true, risk_code: true, title: true } },
+    },
   },
 } satisfies Prisma.incidentsSelect;
 
@@ -185,9 +207,10 @@ export const incidentsRepository = {
         await tx.$queryRaw`SELECT id FROM public.incidents WHERE id = ${incidentId}::uuid FOR UPDATE`;
         const incident = await tx.incidents.findUnique({
           where: { id: incidentId },
-          select: { status: true },
+          select: { status: true, handler_user_id: true },
         });
         if (!incident) return { outcome: 'not_found' as const };
+        requireIncidentHandler(incident.handler_user_id, userId);
         if (incident.status === 'CLOSED') return { outcome: 'closed' as const };
         const at = new Date();
         const performedAt = new Date(input.performedAt);
@@ -212,7 +235,8 @@ export const incidentsRepository = {
         const status = incident.status;
         await tx.incidents.update({ where: { id: incidentId }, data: { updated_at: at, status } });
         const after = { actionId: action.id, phase: 'CONTAINMENT', ...input, status };
-        await auditWriter.record({
+        await auditWriter.record(
+          {
             actorType: 'USER',
             actorUserId: userId,
             resourceType: 'INCIDENT',
@@ -222,7 +246,9 @@ export const incidentsRepository = {
             occurredAt: at,
             beforeData: { status: incident.status },
             afterData: after,
-        }, tx);
+          },
+          tx,
+        );
         return { outcome: 'recorded' as const, action };
       },
       { isolationLevel: 'Serializable' },
@@ -265,9 +291,10 @@ export const incidentsRepository = {
         await tx.$queryRaw`SELECT id FROM public.incidents WHERE id = ${incidentId}::uuid FOR UPDATE`;
         const incident = await tx.incidents.findUnique({
           where: { id: incidentId },
-          select: { status: true },
+          select: { status: true, handler_user_id: true },
         });
         if (!incident) return { outcome: 'not_found' as const };
+        requireIncidentHandler(incident.handler_user_id, userId);
         if (incident.status === 'CLOSED') return { outcome: 'closed' as const };
         const at = new Date();
         const performedAt = new Date(input.performedAt);
@@ -292,7 +319,8 @@ export const incidentsRepository = {
         const status = incident.status;
         await tx.incidents.update({ where: { id: incidentId }, data: { updated_at: at, status } });
         const after = { actionId: action.id, phase: 'ERADICATION', ...input, status };
-        await auditWriter.record({
+        await auditWriter.record(
+          {
             actorType: 'USER',
             actorUserId: userId,
             resourceType: 'INCIDENT',
@@ -302,7 +330,9 @@ export const incidentsRepository = {
             occurredAt: at,
             beforeData: { status: incident.status },
             afterData: after,
-        }, tx);
+          },
+          tx,
+        );
         return { outcome: 'recorded' as const, action };
       },
       { isolationLevel: 'Serializable' },
@@ -341,9 +371,10 @@ export const incidentsRepository = {
         await tx.$queryRaw`SELECT id FROM public.incidents WHERE id = ${incidentId}::uuid FOR UPDATE`;
         const incident = await tx.incidents.findUnique({
           where: { id: incidentId },
-          select: { status: true },
+          select: { status: true, handler_user_id: true },
         });
         if (!incident) return { outcome: 'not_found' as const };
+        requireIncidentHandler(incident.handler_user_id, userId);
         if (incident.status === 'CLOSED') return { outcome: 'closed' as const };
         const at = new Date();
         const performedAt = new Date(input.performedAt);
@@ -368,7 +399,8 @@ export const incidentsRepository = {
         const status = incident.status;
         await tx.incidents.update({ where: { id: incidentId }, data: { updated_at: at, status } });
         const after = { actionId: action.id, phase: 'RECOVERY', ...input, status };
-        await auditWriter.record({
+        await auditWriter.record(
+          {
             actorType: 'USER',
             actorUserId: userId,
             resourceType: 'INCIDENT',
@@ -378,7 +410,9 @@ export const incidentsRepository = {
             occurredAt: at,
             beforeData: { status: incident.status },
             afterData: after,
-        }, tx);
+          },
+          tx,
+        );
         return { outcome: 'recorded' as const, action };
       },
       { isolationLevel: 'Serializable' },
@@ -473,7 +507,8 @@ export const incidentsRepository = {
           note: input.note,
           status: current.status,
         };
-        await auditWriter.record({
+        await auditWriter.record(
+          {
             actorType: 'USER',
             actorUserId: userId,
             action: 'INCIDENT_HANDLER_ASSIGNED',
@@ -483,7 +518,9 @@ export const incidentsRepository = {
             source: 'API',
             beforeData: before,
             afterData: after,
-        }, transaction);
+          },
+          transaction,
+        );
         const incident = await transaction.incidents.findUniqueOrThrow({
           where: { id: incidentId },
           select: incidentViewSelect,
@@ -594,7 +631,8 @@ export const incidentsRepository = {
           rationale: input.rationale,
           status: current.status,
         };
-        await auditWriter.record({
+        await auditWriter.record(
+          {
             actorType: 'USER',
             actorUserId: userId,
             action: 'INCIDENT_SEVERITY_CLASSIFIED',
@@ -604,7 +642,9 @@ export const incidentsRepository = {
             source: 'API',
             beforeData: before,
             afterData: after,
-        }, transaction);
+          },
+          transaction,
+        );
         const incident = await transaction.incidents.findUniqueOrThrow({
           where: { id: incidentId },
           select: incidentViewSelect,

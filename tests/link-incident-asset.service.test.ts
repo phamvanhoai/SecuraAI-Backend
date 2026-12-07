@@ -146,7 +146,7 @@ describe('incidentAssetsService.unlink', () => {
     await expect(
       incidentAssetsService.unlink(userId, incidentId, assetId),
     ).resolves.toBeUndefined();
-    expect(incidentAssetsRepository.unlink).toHaveBeenCalledWith(incidentId, assetId);
+    expect(incidentAssetsRepository.unlink).toHaveBeenCalledWith(incidentId, assetId, userId);
   });
 
   it('rejects an asset that is not linked to the incident', async () => {

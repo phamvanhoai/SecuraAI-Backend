@@ -21,11 +21,11 @@ const input = {
 beforeEach(() => {
   vi.resetAllMocks();
   tx.users.findUnique.mockResolvedValue({ role: 'SECURITY_OFFICER', status: 'ACTIVE' });
-  tx.incidents.findUnique.mockResolvedValue({ status: 'RECOVERY' });
+  tx.incidents.findUnique.mockResolvedValue({ status: 'RECOVERY', handler_user_id: 'officer' });
   tx.incident_actions.create.mockResolvedValue({ id: 'action' });
 });
 it('rejects later-stage actions before any write', async () => {
-  tx.incidents.findUnique.mockResolvedValue({ status: 'OPEN' });
+  tx.incidents.findUnique.mockResolvedValue({ status: 'OPEN', handler_user_id: 'officer' });
   await expect(
     incidentsRepository.recordRecovery('officer', 'incident', input),
   ).rejects.toMatchObject({ code: 'INCIDENT_PHASE_REQUIRED', statusCode: 409 });
@@ -62,7 +62,7 @@ it('atomically records action and audit without changing the phase', async () =>
   );
 });
 it('saving recovery work does not complete the phase', async () => {
-  tx.incidents.findUnique.mockResolvedValue({ status: 'RECOVERY' });
+  tx.incidents.findUnique.mockResolvedValue({ status: 'RECOVERY', handler_user_id: 'officer' });
   await incidentsRepository.recordRecovery('officer', 'incident', {
     ...input,
   });
@@ -80,7 +80,10 @@ it('saving recovery work does not complete the phase', async () => {
   );
 });
 it('does not regress lessons learned when appending another recovery note', async () => {
-  tx.incidents.findUnique.mockResolvedValue({ status: 'LESSONS_LEARNED' });
+  tx.incidents.findUnique.mockResolvedValue({
+    status: 'LESSONS_LEARNED',
+    handler_user_id: 'officer',
+  });
   await incidentsRepository.recordRecovery('officer', 'incident', input);
   expect(tx.incidents.update).toHaveBeenCalledWith({
     where: { id: 'incident' },
@@ -88,7 +91,7 @@ it('does not regress lessons learned when appending another recovery note', asyn
   });
 });
 it.each(['CLOSED', null])('rejects closed/missing incident before writing', async (status) => {
-  tx.incidents.findUnique.mockResolvedValue(status ? { status } : null);
+  tx.incidents.findUnique.mockResolvedValue(status ? { status, handler_user_id: 'officer' } : null);
   expect(await incidentsRepository.recordRecovery('officer', 'incident', input)).toEqual({
     outcome: status ? 'closed' : 'not_found',
   });
