@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../database/prisma.js';
+import { auditWriter } from '../audit-security-reporting/audit-writer.js';
 import type { ListEventGovernancePoliciesQuery } from './dto/event-governance-policy.dto.js';
 
 function mapSortColumn(
@@ -243,52 +243,15 @@ export const eventGovernanceRepository = {
         },
       });
 
-      const previous = await tx.audit_logs.findFirst({
-        orderBy: [{ occurred_at: 'desc' }, { id: 'desc' }],
-        select: { record_hash: true },
-      });
-
-      const recordHash = createHash('sha256')
-        .update(
-          JSON.stringify({
-            previousHash: previous?.record_hash ?? null,
-            actorUserId: data.updated_by,
-            policyId: id,
-            beforeData: {
-              name: before.name,
-              purpose: before.purpose,
-              retention_days: before.retention_days,
-              archive_after_days: before.archive_after_days,
-              deletion_enabled: before.deletion_enabled,
-              export_allowed: before.export_allowed,
-              access_scope: before.access_scope,
-              masking_rules: before.masking_rules,
-              status: before.status,
-            },
-            afterData: {
-              name: updated.name,
-              purpose: updated.purpose,
-              retention_days: updated.retention_days,
-              archive_after_days: updated.archive_after_days,
-              deletion_enabled: updated.deletion_enabled,
-              export_allowed: updated.export_allowed,
-              access_scope: updated.access_scope,
-              masking_rules: updated.masking_rules,
-              status: updated.status,
-            },
-          }),
-        )
-        .digest('hex');
-
-      await tx.audit_logs.create({
-        data: {
-          actor_user_id: data.updated_by,
-          actor_type: 'USER',
+      await auditWriter.record(
+        {
+          actorUserId: data.updated_by,
+          actorType: 'USER',
           action: 'UPDATE_EVENT_GOVERNANCE_POLICY',
-          resource_type: 'EVENT_DATA_GOVERNANCE_POLICY',
-          resource_id: id,
+          resourceType: 'EVENT_DATA_GOVERNANCE_POLICY',
+          resourceId: id,
           source: 'API',
-          before_data: {
+          beforeData: {
             name: before.name,
             purpose: before.purpose,
             retention_days: before.retention_days,
@@ -299,7 +262,7 @@ export const eventGovernanceRepository = {
             masking_rules: before.masking_rules,
             status: before.status,
           },
-          after_data: {
+          afterData: {
             name: updated.name,
             purpose: updated.purpose,
             retention_days: updated.retention_days,
@@ -310,10 +273,9 @@ export const eventGovernanceRepository = {
             masking_rules: updated.masking_rules,
             status: updated.status,
           },
-          ...(previous ? { previous_hash: previous.record_hash } : {}),
-          record_hash: recordHash,
         },
-      });
+        tx,
+      );
 
       const userIds = Array.from(
         new Set([updated.created_by, updated.updated_by].filter(Boolean)),
