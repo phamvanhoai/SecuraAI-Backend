@@ -21,9 +21,36 @@ export type CreateBatchParams = {
 
 export type ValidatedEventRecord = ImportEventItem & {
   occurredAtDate: Date;
+  recordIndex?: number | undefined;
+  rawPayload?: Record<string, unknown> | undefined;
 };
 
 export const eventImportRepository = {
+  /** Looks up which externalEventIds already exist for a given event source to reject duplicates cleanly. */
+  async findExistingExternalEventIds(
+    eventSourceId: string,
+    externalEventIds: string[],
+  ): Promise<Set<string>> {
+    const uniqueIds = Array.from(new Set(externalEventIds.filter((id) => id.length > 0)));
+    if (uniqueIds.length === 0) {
+      return new Set<string>();
+    }
+
+    const existing = await prisma.normalized_events.findMany({
+      where: {
+        event_source_id: eventSourceId,
+        external_event_id: { in: uniqueIds },
+      },
+      select: { external_event_id: true },
+    });
+
+    return new Set(
+      existing
+        .map((row) => row.external_event_id)
+        .filter((value): value is string => typeof value === 'string' && value.length > 0),
+    );
+  },
+
   /** Creates a new ingestion batch record in PROCESSING state before validating/inserting events. */
   async createIngestionBatch(params: CreateBatchParams) {
     const isFile = params.ingestionMethod === 'FILE';
@@ -91,16 +118,21 @@ export const eventImportRepository = {
     );
 
     return prisma.$transaction(async (tx) => {
+      const raceDuplicateInvalids: InvalidEventRecord[] = [];
+      let acceptedCount = 0;
+
       // 1. Insert valid normalized events
       if (eventsWithId.length > 0) {
         const normalizedData: Prisma.normalized_eventsCreateManyInput[] = eventsWithId.map((item) => {
           const payload = (item.normalizedPayload ?? item) as unknown as Prisma.InputJsonValue;
           const mappingStatus = autoMappingResult.mappingStatusMap.get(item.id) ?? 'UNMAPPED';
+          const normalizedExternalId =
+            item.externalEventId && item.externalEventId.length > 0 ? item.externalEventId : null;
           return {
             id: item.id,
             event_source_id: eventSourceId,
             ingestion_batch_id: batchId,
-            external_event_id: item.externalEventId ?? null,
+            external_event_id: normalizedExternalId,
             event_family: item.eventFamily,
             event_type: item.eventType,
             occurred_at: item.occurredAtDate,
@@ -114,26 +146,50 @@ export const eventImportRepository = {
           };
         });
 
-        // Use createMany with skipDuplicates to avoid crashing on duplicate external_event_id
+        // Use createMany with skipDuplicates to stay resilient under concurrent duplicate imports
         await tx.normalized_events.createMany({
           data: normalizedData,
           skipDuplicates: true,
         });
 
-        // Insert auto-generated entity mappings
-        if (autoMappingResult.mappingsToCreate.length > 0) {
+        // Query actually persisted event IDs so entity mappings never reference skipped duplicate rows (FK fk_event_mapping_event)
+        const insertedRows = await tx.normalized_events.findMany({
+          where: { id: { in: eventsWithId.map((item) => item.id) } },
+          select: { id: true },
+        });
+        const insertedIdSet = new Set(insertedRows.map((row) => row.id));
+        acceptedCount = insertedIdSet.size;
+
+        for (const item of eventsWithId) {
+          if (!insertedIdSet.has(item.id)) {
+            raceDuplicateInvalids.push({
+              recordIndex: item.recordIndex ?? 0,
+              eventFamily: item.eventFamily,
+              errorCode: 'DUPLICATE_EVENT',
+              errorMessage: `Duplicate externalEventId (${item.externalEventId ?? 'unknown'}) already exists for this event source`,
+              receivedPayload: item.rawPayload ?? { ...item },
+            });
+          }
+        }
+
+        // Insert auto-generated entity mappings strictly for newly inserted events
+        const safeMappings = autoMappingResult.mappingsToCreate.filter((mapping) =>
+          insertedIdSet.has(mapping.event_id),
+        );
+        if (safeMappings.length > 0) {
           await tx.event_entity_mappings.createMany({
-            data: autoMappingResult.mappingsToCreate,
+            data: safeMappings,
           });
         }
       }
 
-      // 2. Insert invalid events
-      if (invalidRecords.length > 0) {
-        const invalidData: Prisma.invalid_eventsCreateManyInput[] = invalidRecords.map((inv) => ({
+      // 2. Insert invalid events (including any concurrent duplicate skips)
+      const allInvalidRecords = [...invalidRecords, ...raceDuplicateInvalids];
+      if (allInvalidRecords.length > 0) {
+        const invalidData: Prisma.invalid_eventsCreateManyInput[] = allInvalidRecords.map((inv) => ({
           event_source_id: eventSourceId,
           ingestion_batch_id: batchId,
-          event_family: (inv as { eventFamily?: event_family }).eventFamily ?? null,
+          event_family: inv.eventFamily ?? null,
           record_index: inv.recordIndex,
           error_code: (inv.errorCode || 'UNKNOWN_ERROR').slice(0, 100),
           error_message: inv.errorMessage || 'Validation failed',
@@ -149,9 +205,9 @@ export const eventImportRepository = {
 
       // 3. Determine final status
       let finalStatus: ingestion_batch_status;
-      if (invalidRecords.length === 0) {
+      if (allInvalidRecords.length === 0) {
         finalStatus = 'COMPLETED';
-      } else if (validRecords.length === 0) {
+      } else if (acceptedCount === 0) {
         finalStatus = 'FAILED';
       } else {
         finalStatus = 'PARTIALLY_COMPLETED';
@@ -162,8 +218,8 @@ export const eventImportRepository = {
       const updatedBatch = await tx.event_ingestion_batches.update({
         where: { id: batchId },
         data: {
-          accepted_records: validRecords.length,
-          rejected_records: invalidRecords.length,
+          accepted_records: acceptedCount,
+          rejected_records: allInvalidRecords.length,
           status: finalStatus,
           completed_at: completedAt,
         },
