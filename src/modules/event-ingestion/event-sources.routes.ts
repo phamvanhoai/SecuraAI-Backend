@@ -17,7 +17,6 @@ import {
   importNormalizedEvents,
   listEventSources,
   testEventSourceConnection,
-  testEventSourceConnectionById,
   updateEventSource,
 } from './event-sources.controller.js';
 import { createEventSourceSchema } from './dto/create-event-source.dto.js';
@@ -27,10 +26,7 @@ import {
   updateEventSourceParamsSchema,
   updateEventSourceSchema,
 } from './dto/update-event-source.dto.js';
-import {
-  testEventSourceConnectionSchema,
-  testExistingEventSourceConnectionSchema,
-} from './dto/test-event-source-connection.dto.js';
+import { testEventSourceConnectionSchema } from './dto/test-event-source-connection.dto.js';
 import {
   batchIdParamSchema,
   getBatchInvalidEventsQuerySchema,
@@ -40,25 +36,13 @@ import {
 
 export const eventSourcesRouter = Router();
 
-// Test connectivity using ad-hoc unsaved Wazuh connection inputs
+// Test connectivity using Wazuh connection inputs
 eventSourcesRouter.post(
   '/test-connection',
   authenticate,
   authorizeRoles('ADMIN', 'SECURITY_OFFICER'),
   validate({ body: testEventSourceConnectionSchema }),
   asyncHandler(testEventSourceConnection),
-);
-
-// Test connectivity using the stored endpoint of an existing event source
-eventSourcesRouter.post(
-  '/:id/test-connection',
-  authenticate,
-  authorizeRoles('ADMIN', 'SECURITY_OFFICER'),
-  validate({
-    params: eventSourceIdParamsSchema,
-    body: testExistingEventSourceConnectionSchema,
-  }),
-  asyncHandler(testEventSourceConnectionById),
 );
 
 // Retrieve summary details of a specific file-import ingestion batch
