@@ -39,6 +39,19 @@ export const eventImportService = {
 
     const totalRecords = body.events.length;
 
+    // Pre-fetch already stored externalEventIds for this source so duplicates are reported cleanly as DUPLICATE_EVENT
+    const candidateExternalIds = body.events
+      .map((item) => (typeof item['externalEventId'] === 'string' ? item['externalEventId'].trim() : ''))
+      .filter((id) => id.length > 0);
+    const existingExternalIds =
+      candidateExternalIds.length > 0
+        ? await eventImportRepository.findExistingExternalEventIds(
+            eventSourceId,
+            candidateExternalIds,
+          )
+        : new Set<string>();
+    const seenExternalIds = new Set<string>();
+
     for (let i = 0; i < totalRecords; i++) {
       const rawItem = body.events[i];
       if (!rawItem || typeof rawItem !== 'object') {
@@ -100,9 +113,30 @@ export const eventImportService = {
         continue;
       }
 
+      const normalizedExternalId =
+        parsedData.externalEventId && parsedData.externalEventId.length > 0
+          ? parsedData.externalEventId
+          : null;
+      if (normalizedExternalId) {
+        if (existingExternalIds.has(normalizedExternalId) || seenExternalIds.has(normalizedExternalId)) {
+          invalidRecords.push({
+            recordIndex: i,
+            eventFamily: parsedData.eventFamily,
+            errorCode: 'DUPLICATE_EVENT',
+            errorMessage: `Duplicate externalEventId (${normalizedExternalId}) already exists for this event source`,
+            receivedPayload: rawItem,
+          });
+          continue;
+        }
+        seenExternalIds.add(normalizedExternalId);
+      }
+
       validRecords.push({
         ...parsedData,
+        externalEventId: normalizedExternalId,
         occurredAtDate,
+        recordIndex: i,
+        rawPayload: rawItem,
       });
     }
 

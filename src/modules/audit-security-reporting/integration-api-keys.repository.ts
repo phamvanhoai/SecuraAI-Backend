@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import { prisma } from '../../database/prisma.js';
 import type { Prisma, api_key_status } from '@prisma/client';
+import { auditWriter } from './audit-writer.js';
 import type { ListIntegrationApiKeysQueryDto } from './dto/list-integration-api-keys.dto.js';
 
 export const integrationApiKeysRepository = {
@@ -185,34 +185,15 @@ export const integrationApiKeysRepository = {
         });
       }
 
-      const previous = await tx.audit_logs.findFirst({
-        orderBy: [{ occurred_at: 'desc' }, { id: 'desc' }],
-        select: { record_hash: true },
-      });
-
-      const recordHash = createHash('sha256')
-        .update(
-          JSON.stringify({
-            previousHash: previous?.record_hash ?? null,
-            actorUserId: data.createdBy,
-            apiKeyId: createdKey.id,
-            name: data.name,
-            keyPrefix: data.keyPrefix,
-            scopes: data.scopes,
-            expiresAt: data.expiresAt?.toISOString() ?? null,
-          }),
-        )
-        .digest('hex');
-
-      await tx.audit_logs.create({
-        data: {
-          actor_user_id: data.createdBy,
-          actor_type: 'USER',
+      await auditWriter.record(
+        {
+          actorUserId: data.createdBy,
+          actorType: 'USER',
           action: 'CREATE_INTEGRATION_API_KEY',
-          resource_type: 'INTEGRATION_API_KEY',
-          resource_id: createdKey.id,
+          resourceType: 'INTEGRATION_API_KEY',
+          resourceId: createdKey.id,
           source: 'API',
-          after_data: {
+          afterData: {
             id: createdKey.id,
             name: data.name,
             key_prefix: data.keyPrefix,
@@ -221,10 +202,9 @@ export const integrationApiKeysRepository = {
             expires_at: data.expiresAt?.toISOString() ?? null,
             status: data.status,
           },
-          ...(previous ? { previous_hash: previous.record_hash } : {}),
-          record_hash: recordHash,
         },
-      });
+        tx,
+      );
 
       return tx.integration_api_keys.findUniqueOrThrow({
         where: { id: createdKey.id },
@@ -322,11 +302,6 @@ export const integrationApiKeysRepository = {
         }
       }
 
-      const previous = await tx.audit_logs.findFirst({
-        orderBy: [{ occurred_at: 'desc' }, { id: 'desc' }],
-        select: { record_hash: true },
-      });
-
       const beforeData = {
         name: existing.name,
         expires_at: existing.expires_at?.toISOString() ?? null,
@@ -344,33 +319,19 @@ export const integrationApiKeysRepository = {
         scopes: data.scopes ?? existing.api_key_scopes.map((s) => s.scope_code),
       };
 
-      const recordHash = createHash('sha256')
-        .update(
-          JSON.stringify({
-            previousHash: previous?.record_hash ?? null,
-            actorUserId: data.updatedBy,
-            apiKeyId: id,
-            action: 'UPDATE_INTEGRATION_API_KEY',
-            beforeData,
-            afterData,
-          }),
-        )
-        .digest('hex');
-
-      await tx.audit_logs.create({
-        data: {
-          actor_user_id: data.updatedBy,
-          actor_type: 'USER',
+      await auditWriter.record(
+        {
+          actorUserId: data.updatedBy,
+          actorType: 'USER',
           action: 'UPDATE_INTEGRATION_API_KEY',
-          resource_type: 'INTEGRATION_API_KEY',
-          resource_id: id,
+          resourceType: 'INTEGRATION_API_KEY',
+          resourceId: id,
           source: 'API',
-          before_data: beforeData,
-          after_data: afterData,
-          ...(previous ? { previous_hash: previous.record_hash } : {}),
-          record_hash: recordHash,
+          beforeData,
+          afterData,
         },
-      });
+        tx,
+      );
 
       return tx.integration_api_keys.findUniqueOrThrow({
         where: { id: updatedKey.id },
@@ -469,11 +430,6 @@ export const integrationApiKeysRepository = {
         },
       });
 
-      const previous = await tx.audit_logs.findFirst({
-        orderBy: [{ occurred_at: 'desc' }, { id: 'desc' }],
-        select: { record_hash: true },
-      });
-
       const beforeData = {
         id: existing.id,
         name: existing.name,
@@ -492,34 +448,19 @@ export const integrationApiKeysRepository = {
         rotated_at: rotatedAt.toISOString(),
       };
 
-      const recordHash = createHash('sha256')
-        .update(
-          JSON.stringify({
-            previousHash: previous?.record_hash ?? null,
-            actorUserId: data.rotatedBy,
-            apiKeyId: data.existingKeyId,
-            action: 'ROTATE_INTEGRATION_API_KEY',
-            replacementKeyId: replacementKey.id,
-            beforeData,
-            afterData,
-          }),
-        )
-        .digest('hex');
-
-      await tx.audit_logs.create({
-        data: {
-          actor_user_id: data.rotatedBy,
-          actor_type: 'USER',
+      await auditWriter.record(
+        {
+          actorUserId: data.rotatedBy,
+          actorType: 'USER',
           action: 'ROTATE_INTEGRATION_API_KEY',
-          resource_type: 'INTEGRATION_API_KEY',
-          resource_id: data.existingKeyId,
+          resourceType: 'INTEGRATION_API_KEY',
+          resourceId: data.existingKeyId,
           source: 'API',
-          before_data: beforeData,
-          after_data: afterData,
-          ...(previous ? { previous_hash: previous.record_hash } : {}),
-          record_hash: recordHash,
+          beforeData,
+          afterData,
         },
-      });
+        tx,
+      );
 
       return tx.integration_api_keys.findUniqueOrThrow({
         where: { id: replacementKey.id },
@@ -587,11 +528,6 @@ export const integrationApiKeysRepository = {
         },
       });
 
-      const previous = await tx.audit_logs.findFirst({
-        orderBy: [{ occurred_at: 'desc' }, { id: 'desc' }],
-        select: { record_hash: true },
-      });
-
       const beforeData = {
         id: existing.id,
         name: existing.name,
@@ -611,33 +547,19 @@ export const integrationApiKeysRepository = {
         ...(reason ? { reason } : {}),
       };
 
-      const recordHash = createHash('sha256')
-        .update(
-          JSON.stringify({
-            previousHash: previous?.record_hash ?? null,
-            actorUserId: revokedBy,
-            apiKeyId: id,
-            action: 'REVOKE_INTEGRATION_API_KEY',
-            beforeData,
-            afterData,
-          }),
-        )
-        .digest('hex');
-
-      await tx.audit_logs.create({
-        data: {
-          actor_user_id: revokedBy,
-          actor_type: 'USER',
+      await auditWriter.record(
+        {
+          actorUserId: revokedBy,
+          actorType: 'USER',
           action: 'REVOKE_INTEGRATION_API_KEY',
-          resource_type: 'INTEGRATION_API_KEY',
-          resource_id: id,
+          resourceType: 'INTEGRATION_API_KEY',
+          resourceId: id,
           source: 'API',
-          before_data: beforeData,
-          after_data: afterData,
-          ...(previous ? { previous_hash: previous.record_hash } : {}),
-          record_hash: recordHash,
+          beforeData,
+          afterData,
         },
-      });
+        tx,
+      );
 
       return tx.integration_api_keys.findUniqueOrThrow({
         where: { id: updatedKey.id },

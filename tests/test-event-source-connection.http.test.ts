@@ -17,7 +17,6 @@ vi.mock('../src/modules/event-ingestion/event-sources.service.js', () => ({
     getEventSourceDetail: vi.fn(),
     updateEventSource: vi.fn(),
     testConnection: vi.fn(),
-    testConnectionById: vi.fn(),
   },
 }));
 
@@ -26,7 +25,6 @@ import { env } from '../src/config/env.js';
 import { eventSourcesService } from '../src/modules/event-ingestion/event-sources.service.js';
 
 const userId = '9a9bf33a-02db-48e4-a8ad-90517278d7f2';
-const sourceId = '3a9bf33a-02db-48e4-a8ad-90517278d7f3';
 const app = createApp();
 const token = jwt.sign({ type: 'access' }, env.JWT_ACCESS_SECRET, {
   algorithm: 'HS256',
@@ -95,38 +93,6 @@ describe('POST /api/v1/event-sources/test-connection', () => {
       password: 'password123',
       verifySsl: false,
       timeoutMs: 5000,
-    });
-  });
-});
-
-describe('POST /api/v1/event-sources/:id/test-connection', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('validates UUID params and returns 422 for invalid format', async () => {
-    const response = await request(app)
-      .post('/api/v1/event-sources/invalid-uuid/test-connection')
-      .set('Authorization', `Bearer ${token}`)
-      .send({});
-    expect(response.status).toBe(422);
-  });
-
-  it('returns 200 with diagnostic result when testing existing source', async () => {
-    vi.mocked(eventSourcesService.testConnectionById).mockResolvedValue(mockDiagnosticResult);
-
-    const response = await request(app)
-      .post(`/api/v1/event-sources/${sourceId}/test-connection`)
-      .set('Authorization', `Bearer ${token}`)
-      .send({ timeoutMs: 7000 });
-
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({
-      success: true,
-      data: mockDiagnosticResult,
-    });
-    expect(eventSourcesService.testConnectionById).toHaveBeenCalledWith(userId, sourceId, {
-      timeoutMs: 7000,
     });
   });
 });

@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  testEventSourceConnectionSchema,
-  testExistingEventSourceConnectionSchema,
-} from '../src/modules/event-ingestion/dto/test-event-source-connection.dto.js';
+import { testEventSourceConnectionSchema } from '../src/modules/event-ingestion/dto/test-event-source-connection.dto.js';
 
 describe('testEventSourceConnectionSchema', () => {
   it('validates a valid test connection payload', () => {
@@ -58,15 +55,5 @@ describe('testEventSourceConnectionSchema', () => {
         timeoutMs: 45000,
       }).success,
     ).toBe(false);
-  });
-});
-
-describe('testExistingEventSourceConnectionSchema', () => {
-  it('validates empty body with defaults for existing source test', () => {
-    const result = testExistingEventSourceConnectionSchema.safeParse({});
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.timeoutMs).toBe(5000);
-    }
   });
 });

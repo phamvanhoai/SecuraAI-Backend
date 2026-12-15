@@ -12,10 +12,7 @@ import {
   updateEventSourceParamsSchema,
   updateEventSourceSchema,
 } from './dto/update-event-source.dto.js';
-import {
-  testEventSourceConnectionSchema,
-  testExistingEventSourceConnectionSchema,
-} from './dto/test-event-source-connection.dto.js';
+import { testEventSourceConnectionSchema } from './dto/test-event-source-connection.dto.js';
 import {
   batchIdParamSchema,
   getBatchInvalidEventsQuerySchema,
@@ -70,20 +67,11 @@ export const updateEventSource: RequestHandler = async (req, res) => {
   res.status(200).json({ success: true, data });
 };
 
-/** HTTP handler for POST /api/v1/event-sources/test-connection: tests connectivity using ad-hoc connection settings. */
+/** HTTP handler for POST /api/v1/event-sources/test-connection: tests connectivity using connection settings. */
 export const testEventSourceConnection: RequestHandler = async (req, res) => {
   const userId = authenticatedUserId(res.locals.authenticatedUserId);
   const input = testEventSourceConnectionSchema.parse(req.body);
   const data = await eventSourcesService.testConnection(userId, input);
-  res.status(200).json({ success: true, data });
-};
-
-/** HTTP handler for POST /api/v1/event-sources/:id/test-connection: tests connectivity for an existing saved source. */
-export const testEventSourceConnectionById: RequestHandler = async (req, res) => {
-  const userId = authenticatedUserId(res.locals.authenticatedUserId);
-  const params = eventSourceIdParamsSchema.parse(req.params);
-  const input = testExistingEventSourceConnectionSchema.parse(req.body);
-  const data = await eventSourcesService.testConnectionById(userId, params.id, input);
   res.status(200).json({ success: true, data });
 };
 

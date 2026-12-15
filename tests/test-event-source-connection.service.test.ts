@@ -18,7 +18,6 @@ vi.mock('../src/modules/event-ingestion/connectors/wazuh-connection-tester.js', 
 }));
 
 const userId = '9a9bf33a-02db-48e4-a8ad-90517278d7f2';
-const sourceId = '3a9bf33a-02db-48e4-a8ad-90517278d7f3';
 
 const mockDiagnosticResult = {
   connected: true,
@@ -79,67 +78,5 @@ describe('eventSourcesService.testConnection', () => {
         timeoutMs: 5000,
       }),
     ).rejects.toThrow(AppError);
-  });
-});
-
-describe('eventSourcesService.testConnectionById', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('fetches existing source endpoint and tests connection', async () => {
-    vi.mocked(eventSourcesRepository.findActor).mockResolvedValue({
-      id: userId,
-      role: 'SECURITY_OFFICER',
-      status: 'ACTIVE',
-    });
-    vi.mocked(eventSourcesRepository.findById).mockResolvedValue({
-      id: sourceId,
-      name: 'Wazuh Production SIEM',
-      source_type: 'WAZUH',
-      endpoint: 'https://wazuh.internal:55000',
-      ingestion_method: 'API',
-      authentication_type: 'API_KEY',
-      status: 'ACTIVE',
-      description: null,
-      created_by: userId,
-      created_at: new Date(),
-      updated_at: new Date(),
-      event_source_families: [],
-      users: { id: userId, email: 'admin@secura.ai', full_name: 'Security Admin' },
-      integration_api_keys: [],
-      _count: { normalized_events: 0, event_ingestion_batches: 0 },
-      event_ingestion_batches: [],
-    });
-    vi.mocked(wazuhConnectionTester.testConnection).mockResolvedValue(mockDiagnosticResult);
-
-    const result = await eventSourcesService.testConnectionById(userId, sourceId, {
-      username: 'wazuh',
-      password: 'new_password',
-      verifySsl: false,
-      timeoutMs: 6000,
-    });
-
-    expect(result).toEqual(mockDiagnosticResult);
-    expect(wazuhConnectionTester.testConnection).toHaveBeenCalledWith({
-      endpoint: 'https://wazuh.internal:55000',
-      username: 'wazuh',
-      password: 'new_password',
-      verifySsl: false,
-      timeoutMs: 6000,
-    });
-  });
-
-  it('throws 404 if event source is not found', async () => {
-    vi.mocked(eventSourcesRepository.findActor).mockResolvedValue({
-      id: userId,
-      role: 'ADMIN',
-      status: 'ACTIVE',
-    });
-    vi.mocked(eventSourcesRepository.findById).mockResolvedValue(null);
-
-    await expect(
-      eventSourcesService.testConnectionById(userId, sourceId, { timeoutMs: 5000 }),
-    ).rejects.toThrow(new AppError(404, 'NOT_FOUND', 'Event source not found'));
   });
 });

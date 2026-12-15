@@ -8,6 +8,7 @@ vi.mock('../src/modules/event-ingestion/event-sources.repository.js', () => ({
 
 vi.mock('../src/modules/event-ingestion/event-import.repository.js', () => ({
   eventImportRepository: {
+    findExistingExternalEventIds: vi.fn(),
     createIngestionBatch: vi.fn(),
     saveBatchResults: vi.fn(),
     markBatchFailed: vi.fn(),
@@ -161,5 +162,82 @@ describe('eventImportService.importNormalizedEvents', () => {
         userId,
       ),
     ).rejects.toThrow(/Cannot import events to an inactive event source/);
+  });
+
+  it('records already-existing and intra-batch duplicate externalEventIds as DUPLICATE_EVENT', async () => {
+    vi.mocked(eventSourcesRepository.findById).mockResolvedValue(mockEventSource);
+    vi.mocked(eventImportRepository.findExistingExternalEventIds).mockResolvedValue(
+      new Set(['TEST-EVENT-001']),
+    );
+    const now = new Date();
+    vi.mocked(eventImportRepository.createIngestionBatch).mockResolvedValue({
+      id: 'batch-dup',
+      event_source_id: sourceId,
+      file_name: 'events.json',
+      file_format: 'JSON',
+      total_records: 3,
+      status: 'PROCESSING',
+      started_at: now,
+      created_at: now,
+    });
+    vi.mocked(eventImportRepository.saveBatchResults).mockResolvedValue({
+      id: 'batch-dup',
+      event_source_id: sourceId,
+      file_name: 'events.json',
+      file_format: 'JSON',
+      total_records: 3,
+      accepted_records: 1,
+      rejected_records: 2,
+      status: 'PARTIALLY_COMPLETED',
+      started_at: now,
+      completed_at: now,
+    });
+
+    const result = await eventImportService.importNormalizedEvents(
+      sourceId,
+      {
+        fileName: 'events.json',
+        fileFormat: 'JSON',
+        eventFamily: 'AUTHENTICATION',
+        events: [
+          {
+            externalEventId: 'TEST-EVENT-001',
+            eventType: 'LOGIN_FAILED',
+            occurredAt: '2026-11-11T14:00:20.000Z',
+            accountIdentifier: 'employee@gmail.com',
+          },
+          {
+            externalEventId: 'TEST-EVENT-002',
+            eventType: 'LOGIN_FAILED',
+            occurredAt: '2026-11-11T14:01:20.000Z',
+            accountIdentifier: 'employee@gmail.com',
+          },
+          {
+            externalEventId: 'TEST-EVENT-002',
+            eventType: 'LOGIN_FAILED',
+            occurredAt: '2026-11-11T14:02:20.000Z',
+            accountIdentifier: 'employee@gmail.com',
+          },
+        ],
+      },
+      userId,
+    );
+
+    expect(result.status).toBe('PARTIALLY_COMPLETED');
+    expect(result.acceptedRecords).toBe(1);
+    expect(result.rejectedRecords).toBe(2);
+    expect(result.errors).toEqual([
+      expect.objectContaining({ recordIndex: 0, errorCode: 'DUPLICATE_EVENT' }),
+      expect.objectContaining({ recordIndex: 2, errorCode: 'DUPLICATE_EVENT' }),
+    ]);
+    expect(eventImportRepository.saveBatchResults).toHaveBeenCalledWith(
+      'batch-dup',
+      sourceId,
+      [expect.objectContaining({ externalEventId: 'TEST-EVENT-002', recordIndex: 1 })],
+      expect.arrayContaining([
+        expect.objectContaining({ recordIndex: 0, errorCode: 'DUPLICATE_EVENT' }),
+        expect.objectContaining({ recordIndex: 2, errorCode: 'DUPLICATE_EVENT' }),
+      ]),
+    );
   });
 });
