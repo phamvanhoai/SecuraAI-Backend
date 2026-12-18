@@ -1,0 +1,86 @@
+[
+  {
+    "externalEventId": "DEMO-IMPORT-AUTH-001",
+    "eventFamily": "AUTHENTICATION",
+    "eventType": "LOGIN_FAILURE",
+    "occurredAt": "2026-12-17T08:15:00+07:00",
+    "accountIdentifier": "demo.employee",
+    "sourceIp": "192.168.10.25",
+    "destinationIp": "192.168.10.10",
+    "deviceIdentifier": "DEMO-WORKSTATION-01",
+    "severity": "HIGH",
+    "normalizedPayload": {
+      "result": "FAILURE",
+      "reason": "Invalid password",
+      "demoRecord": true
+    }
+  },
+  {
+    "externalEventId": "DEMO-IMPORT-VPN-001",
+    "eventFamily": "VPN_SSO",
+    "eventType": "VPN_LOGIN_SUCCESS",
+    "occurredAt": "2026-12-17T08:20:00+07:00",
+    "accountIdentifier": "demo.analyst",
+    "sourceIp": "203.0.113.25",
+    "destinationIp": "10.10.0.5",
+    "deviceIdentifier": "DEMO-VPN-GATEWAY",
+    "severity": "LOW",
+    "normalizedPayload": {
+      "result": "SUCCESS",
+      "authenticationMethod": "MFA",
+      "demoRecord": true
+    }
+  },
+  {
+    "externalEventId": "DEMO-IMPORT-APP-001",
+    "eventFamily": "APPLICATION_ACCESS",
+    "eventType": "ACCESS_DENIED",
+    "occurredAt": "2026-12-17T08:25:00+07:00",
+    "accountIdentifier": "demo.contractor",
+    "sourceIp": "192.168.20.44",
+    "destinationIp": "192.168.30.15",
+    "deviceIdentifier": "DEMO-FILE-SERVER",
+    "severity": "MEDIUM",
+    "normalizedPayload": {
+      "application": "Document Management",
+      "resource": "/restricted/payroll",
+      "result": "DENIED",
+      "demoRecord": true
+    }
+  },
+  {
+    "externalEventId": "DEMO-IMPORT-INVALID-FAMILY-001",
+    "eventFamily": "NETWORK_TRAFFIC",
+    "eventType": "LOGIN_FAILURE",
+    "occurredAt": "2026-12-17T08:30:00+07:00",
+    "accountIdentifier": "invalid.family",
+    "sourceIp": "192.168.10.50",
+    "severity": "HIGH"
+  },
+  {
+    "externalEventId": "DEMO-IMPORT-MISSING-TYPE-001",
+    "eventFamily": "AUTHENTICATION",
+    "occurredAt": "2026-12-17T08:35:00+07:00",
+    "accountIdentifier": "missing.event.type",
+    "sourceIp": "192.168.10.51",
+    "severity": "MEDIUM"
+  },
+  {
+    "externalEventId": "DEMO-IMPORT-BAD-TIME-001",
+    "eventFamily": "VPN_SSO",
+    "eventType": "VPN_LOGIN_FAILURE",
+    "occurredAt": "not-a-valid-date",
+    "accountIdentifier": "invalid.timestamp",
+    "sourceIp": "203.0.113.51",
+    "severity": "HIGH"
+  },
+  {
+    "externalEventId": "DEMO-IMPORT-FUTURE-001",
+    "eventFamily": "APPLICATION_ACCESS",
+    "eventType": "ACCESS_DENIED",
+    "occurredAt": "2099-01-01T00:00:00+07:00",
+    "accountIdentifier": "future.timestamp",
+    "sourceIp": "192.168.10.52",
+    "severity": "MEDIUM"
+  }
+]
