@@ -49,6 +49,7 @@ describe('Admin submitted policy draft HTTP routes', () => {
 
   it('returns a submitted policy draft detail', async () => {
     vi.mocked(policyComplianceService.getReviewableDraft).mockResolvedValue({
+      applicability: null,
       policyId,
       policyCode: 'ISP-001',
       title: 'Security policy',

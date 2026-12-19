@@ -23,6 +23,12 @@ const app = createApp();
 
 describe('create policy draft HTTP route', () => {
   beforeEach(() => vi.clearAllMocks());
+  it.each(['POL-001', 'ISP-000', 'ISP-0001', 'ISP-password'])('rejects malformed code %s before creating data', async (policyCode) => {
+    const response = await request(app).post('/api/v1/compliance/policies').auth(token, { type: 'bearer' })
+      .send({ policyCode, title: 'Security policy', versionNumber: '1.0', content: 'Policy content' });
+    expect(response.status).toBe(422);
+    expect(policyComplianceService.createPolicyDraft).not.toHaveBeenCalled();
+  });
 
   it('creates a policy draft', async () => {
     vi.mocked(policyComplianceService.createPolicyDraft).mockResolvedValue({} as never);

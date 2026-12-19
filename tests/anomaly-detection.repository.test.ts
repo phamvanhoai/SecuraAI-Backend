@@ -23,7 +23,7 @@ describe('anomaly detection pending-event scope', () => {
     discover.mockResolvedValue(undefined);
     claim.mockResolvedValue({ token: 'lease-token', jobs: [] });
   });
-  it('builds ML temporal history across the same account or source IP', async () => {
+  it('uses the account instead of a shared source IP for ML temporal history', async () => {
     const occurredAt = new Date('2026-01-01T12:00:00Z');
     await anomalyDetectionRepository.findMlTemporalContext({
       id: 'current',
@@ -43,13 +43,54 @@ describe('anomaly detection pending-event scope', () => {
         where: expect.objectContaining({
           event_source_id: 'source',
           event_family: 'AUTHENTICATION',
-          OR: [{ account_identifier: 'alice' }, { source_ip: '192.0.2.1' }],
+          account_identifier: 'alice',
           occurred_at: { gte: new Date('2026-01-01T11:00:00Z'), lte: occurredAt },
         }),
         orderBy: [{ occurred_at: 'asc' }, { id: 'asc' }],
         take: 5001,
       }),
     );
+  });
+
+  it('uses a meaningful source IP when the event has no account', async () => {
+    const occurredAt = new Date('2026-01-01T12:00:00Z');
+    await anomalyDetectionRepository.findMlTemporalContext({
+      id: 'current',
+      event_source_id: 'source',
+      event_family: 'AUTHENTICATION',
+      event_type: 'LOGIN_FAILURE',
+      occurred_at: occurredAt,
+      account_identifier: null,
+      source_ip: '192.0.2.1',
+      device_identifier: null,
+      normalized_payload: {},
+      severity: null,
+      event_entity_mappings: [],
+    });
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ source_ip: '192.0.2.1' }),
+      }),
+    );
+  });
+
+  it('does not use a placeholder source IP as ML temporal identity', async () => {
+    await anomalyDetectionRepository.findMlTemporalContext({
+      id: 'current',
+      event_source_id: 'source',
+      event_family: 'AUTHENTICATION',
+      event_type: 'LOGIN_FAILURE',
+      occurred_at: new Date('2026-01-01T12:00:00Z'),
+      account_identifier: null,
+      source_ip: '0.0.0.0',
+      device_identifier: null,
+      normalized_payload: {},
+      severity: null,
+      event_entity_mappings: [],
+    });
+
+    expect(findMany).not.toHaveBeenCalled();
   });
 
   it('limits automated detection to direct Wazuh API events', async () => {

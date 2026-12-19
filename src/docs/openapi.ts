@@ -245,6 +245,44 @@ export const openApiSpec = {
         },
       },
     },
+    '/risks/{riskId}/vulnerabilities/{vulnerabilityId}': {
+      patch: {
+        tags: ['Risks'],
+        summary: 'Update an identified vulnerability',
+        security: [{ bearerAuth: [] }],
+        description:
+          'Active Security Officer required. Requires OPEN/UNDER_TREATMENT, no pending acceptance and matching expectedUpdatedAt. Synchronizes Vulnerability Controls and adds selected Controls to the Risk. A removed Control is unlinked from the Risk only when no Vulnerability and no treatment plan of that same Risk references it. Plans of every status retain their references. Other Risk links, Control records, Evidence, assessments and audit history are preserved. All writes and the before/after audit share the Risk-locked transaction. Existing orphan links are not bulk-cleaned; only Controls removed by this update are considered.',
+        parameters: [
+          { name: 'riskId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'vulnerabilityId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object', additionalProperties: false,
+                required: ['name', 'description', 'controlIds', 'expectedUpdatedAt'],
+                properties: {
+                  name: { type: 'string', minLength: 2, maxLength: 100 },
+                  description: { type: 'string', minLength: 20, maxLength: 2000 },
+                  controlIds: { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'string', format: 'uuid' } },
+                  expectedUpdatedAt: { type: 'string', format: 'date-time' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Updated Vulnerability and its current Controls' },
+          '401': { description: 'Authentication required' },
+          '403': { description: 'Security Officer required' },
+          '404': { description: 'Risk or Vulnerability not found' },
+          '409': { description: 'Pending acceptance, locked Risk, stale data or duplicate Vulnerability' },
+          '422': { description: 'Invalid input or Control selection' },
+        },
+      },
+    },
     '/risks/{riskId}/threats/{threatId}': {
       patch: {
         tags: ['Risks'],
@@ -306,7 +344,7 @@ export const openApiSpec = {
         summary: 'Submit risk acceptance',
         security: [{ bearerAuth: [] }],
         description:
-          'Active assigned Risk Owner only. Locks Risk and related Controls. Requires OPEN/UNDER_TREATMENT, no pending request, eligible plan, current inherent/residual context including Threat/Vulnerability edits, and current applicable implemented Control assessments with valid Evidence. Records a fresh residual assessment and an immutable acceptance audit basis; never changes plan status or its source assessment. Stores versioned Asset classification/context and Evidence metadata/link fingerprints in the existing submission audit. Optional legacy treatmentPlanStatus must match the stored status. Appetite/tolerance exceedance is disclosed for approver review, not automatically rejected. Validity is an inclusive calendar date in Asia/Ho_Chi_Minh (UTC+7); today is allowed and expiry starts at the next Vietnam midnight. After opening review, a new residual assessment and Complete Risk Review are required before submission. An open review returns HTTP 409 RISK_REVIEW_IN_PROGRESS. A review_date before today in Asia/Ho_Chi_Minh returns 409 RISK_REVIEW_OVERDUE, including when submission crosses midnight; a date equal to today remains eligible. Missing review_date is not treated as overdue. Detail exposes canSubmit=false and the completion instruction. Ongoing treatment and assessment actions remain available subject to their existing checks.',
+          'Active assigned Risk Owner only. Locks Risk and related Controls. Requires OPEN/UNDER_TREATMENT, no pending request, eligible plan, current inherent/residual context including Threat/Vulnerability edits, and current applicable implemented Control assessments with valid Evidence. Records a fresh residual assessment and an immutable acceptance audit basis; never changes plan status or its source assessment. Stores versioned Asset classification/context and Evidence metadata/link fingerprints in the existing submission audit. Optional legacy treatmentPlanStatus must match the stored status. Appetite/tolerance exceedance is disclosed for approver review, not automatically rejected. Validity must not exceed the recorded Risk review date (422 INVALID_VALID_UNTIL). Validity is an inclusive calendar date in Asia/Ho_Chi_Minh (UTC+7); today is allowed and expiry starts at the next Vietnam midnight. After opening review, a new residual assessment and Complete Risk Review are required before submission. An open review returns HTTP 409 RISK_REVIEW_IN_PROGRESS. A review_date before today in Asia/Ho_Chi_Minh returns 409 RISK_REVIEW_OVERDUE, including when submission crosses midnight; a date equal to today remains eligible. Missing review_date is not treated as overdue. Detail exposes canSubmit=false and the completion instruction. Ongoing treatment and assessment actions remain available subject to their existing checks.',
         parameters: [
           {
             name: 'riskId',
@@ -2895,7 +2933,7 @@ export const openApiSpec = {
         tags: ['Policy Management'],
         summary: 'View a published policy version from history',
         description:
-          'Returns content and audit metadata for one published or superseded V2 policy version to an active Admin or Security Officer.',
+          'Returns content and audit metadata for one published or superseded V2 policy version to an active Admin or Security Officer. Includes nullable applicability: departments (id, nullable code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis from this version. Missing legacy applicability is null; reading permissions are unchanged.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -2925,7 +2963,7 @@ export const openApiSpec = {
         tags: ['Policy Management'],
         summary: 'List owned published policies',
         description:
-          'Returns current published V2 policy versions owned by the active Security Officer, including content and publication details.',
+          'Returns current published V2 policy versions owned by the active Security Officer, including content and publication details. Includes nullable applicability: departments (id, nullable code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis from this version. Missing legacy applicability is null; reading permissions are unchanged.',
         security: [{ bearerAuth: [] }],
         responses: {
           '200': { description: 'Owned published policy versions' },
@@ -2968,7 +3006,7 @@ export const openApiSpec = {
         tags: ['Policy Management'],
         summary: 'View a published policy version',
         description:
-          'Returns the content and details of the current published V2 policy version to any active Employee. Includes acknowledgedAt for this version and nullable previousAcknowledgement { versionId, versionNumber, acknowledgedAt } for the latest superseded published version this Employee confirmed. Earlier confirmations are retained, never transferred to a new version. A draft replacement is not exposed here.',
+          'Returns the content and details of the current published V2 policy version to any active Employee. Includes acknowledgedAt for this version and nullable previousAcknowledgement { versionId, versionNumber, acknowledgedAt } for the latest superseded published version this Employee confirmed. Earlier confirmations are retained, never transferred to a new version. A draft replacement is not exposed here. Includes nullable applicability: departments (id, nullable code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis from this version. Missing legacy applicability is null; reading permissions are unchanged.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -3105,7 +3143,7 @@ export const openApiSpec = {
         tags: ['Policy Management'],
         summary: 'Create a policy draft',
         description:
-          'Creates a V2 policy and its first draft version in one transaction. Requires an active Security Officer account.',
+          'Creates a V2 policy and its first draft version in one transaction. Requires an active Security Officer account. New codes must be ISP-001 through ISP-999; outer whitespace is trimmed and letters uppercased before validation. Existing policy codes are preserved. Duplicate codes return 409.',
         security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
@@ -3118,9 +3156,10 @@ export const openApiSpec = {
                 properties: {
                   policyCode: {
                     type: 'string',
-                    minLength: 2,
-                    maxLength: 50,
-                    pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$',
+                    minLength: 7,
+                    maxLength: 7,
+                    pattern: '^[Ii][Ss][Pp]-(?!000$)[0-9]{3}$',
+                    example: 'ISP-001',
                   },
                   title: { type: 'string', minLength: 3, maxLength: 255 },
                   description: { type: 'string', maxLength: 2000 },
@@ -3145,7 +3184,7 @@ export const openApiSpec = {
         tags: ['Policies'],
         summary: 'View an owned policy draft',
         description:
-          'Active Security Officer only. Requires both draft authorship and policy ownership, matching drafts/mine. Both policy and version must remain DRAFT. Missing, inaccessible, mismatched or no-longer-draft records return 404. Read-only; no status changes.',
+          'Active Security Officer only. Requires both draft authorship and policy ownership, matching drafts/mine. Both policy and version must remain DRAFT. Missing, inaccessible, mismatched or no-longer-draft records return 404. Read-only; no status changes. Includes nullable applicability with departments (id/code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis saved for this version; null means no scope has been defined.',
         security: [{ bearerAuth: [] }],
         parameters: ['policyId', 'versionId'].map((name) => ({
           name,
@@ -3184,7 +3223,7 @@ export const openApiSpec = {
         tags: ['Policies'],
         summary: 'Edit an owned policy draft',
         description:
-          'Updates policy metadata and draft-version content for an active Security Officer who owns and authored the V2 draft. Only DRAFT policies and versions are editable.',
+          'Updates policy metadata and draft-version content for an active Security Officer who owns and authored the V2 draft. Only DRAFT policies and versions are editable. Includes nullable applicability with departments (id/code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis saved for this version; null means no scope has been defined.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -3445,7 +3484,7 @@ export const openApiSpec = {
         tags: ['Policies'],
         summary: 'Define applicability for an owned policy draft',
         description:
-          'Records departments, fixed roles, user-group labels, organizational scope, rationale and reference basis before review.',
+          'Records departments, fixed roles, user-group labels, organizational scope, rationale and reference basis before review. User groups allow at most 200 names of 1 to 100 characters each; duplicate trimmed names are rejected case-insensitively with 422, never silently merged.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -3545,7 +3584,7 @@ export const openApiSpec = {
         tags: ['Policies'],
         summary: 'List policy drafts owned by the current Security Officer',
         description:
-          'Returns a bounded, searchable page of V2 draft policy versions owned and authored by the active Security Officer. Each item includes revisionRequest (PolicyRevisionRequest schema): latest saved request for this version, or null. Feedback is retained after edits.',
+          'Returns a bounded, searchable page of V2 draft policy versions owned and authored by the active Security Officer. Each item includes revisionRequest (PolicyRevisionRequest schema): latest saved request for this version, or null. Feedback is retained after edits. Includes nullable applicability with departments (id/code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis saved for this version; null means no scope has been defined.',
         security: [{ bearerAuth: [] }],
         parameters: [
           { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
@@ -3612,7 +3651,7 @@ export const openApiSpec = {
         tags: ['Policy Management'],
         summary: 'View a submitted policy draft',
         description:
-          'Returns the content and details of a V2 policy version submitted for review. Requires an active Admin account.',
+          'Returns the content and details of a V2 policy version submitted for review. Requires an active Admin account. Includes nullable applicability with departments (id/code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis saved for this version; null means no scope has been defined.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {

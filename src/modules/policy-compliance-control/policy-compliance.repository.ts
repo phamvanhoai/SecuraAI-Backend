@@ -226,6 +226,20 @@ async function auditPolicyDecision(
 }
 
 export const policyComplianceRepository = {
+  // Load saved scope in one batch. The service checks access before calling this.
+  async findPublicationApplicabilities(versionIds: string[]) {
+    const records = await prisma.policy_applicabilities.findMany({
+      where: { policy_version_id: { in: versionIds } },
+      select: { policy_version_id: true, department_ids: true, role_codes: true,
+        user_groups: true, organizational_scope: true, rationale: true, reference_basis: true },
+    });
+    const ids = [...new Set(records.flatMap((record) => record.department_ids))];
+    // Retain inactive departments in historical scope; never substitute current user scope.
+    const departments = ids.length ? await prisma.departments.findMany({
+      where: { id: { in: ids } }, select: { id: true, code: true, name: true },
+    }) : [];
+    return { records, departments };
+  },
   // Create the next draft while preserving the current published version.
   createPolicyVersion(userId: string, policyId: string, input: CreatePolicyVersionBody) {
     return prisma.$transaction(async (transaction) => {
