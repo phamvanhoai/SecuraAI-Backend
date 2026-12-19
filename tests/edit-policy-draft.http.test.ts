@@ -35,6 +35,7 @@ describe('PATCH /api/v1/compliance/policies/:policyId/drafts/:versionId', () => 
 
   it('validates and updates the policy draft', async () => {
     vi.mocked(policyComplianceService.editOwnDraft).mockResolvedValue({
+      applicability: null,
       revisionRequest: null,
       policyId,
       policyCode: 'TEST',

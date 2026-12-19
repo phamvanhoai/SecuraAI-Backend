@@ -25,6 +25,14 @@ const app = createApp();
 
 describe('policy applicability HTTP routes', () => {
   beforeEach(() => vi.clearAllMocks());
+  it('rejects duplicate names with 422 before any service write', async () => {
+    const response = await request(app)
+      .put(`/api/v1/compliance/policies/${policyId}/versions/${versionId}/applicability`)
+      .auth(token, { type: 'bearer' }).send({ userGroups: ['IT', ' it '],
+        rationale: 'Employees handle information covered by this policy.', referenceBasis: 'ISO 27001' });
+    expect(response.status).toBe(422);
+    expect(policyComplianceService.defineApplicability).not.toHaveBeenCalled();
+  });
 
   it('loads applicability and options', async () => {
     vi.mocked(policyComplianceService.getApplicability).mockResolvedValue({} as never);

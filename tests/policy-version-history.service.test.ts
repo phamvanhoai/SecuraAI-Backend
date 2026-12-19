@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/modules/policy-compliance-control/policy-compliance.repository.js', () => ({
   policyComplianceRepository: {
-    findActor: vi.fn(),
+    findActor: vi.fn(), findPublicationApplicabilities: vi.fn().mockResolvedValue({ records: [], departments: [] }),
     listPolicyVersionHistory: vi.fn(),
     findPolicyVersionHistory: vi.fn(),
   },
@@ -65,6 +65,11 @@ describe('policy version history service', () => {
   });
 
   it('returns one published version with content', async () => {
+    vi.mocked(policyComplianceRepository.findPublicationApplicabilities).mockResolvedValueOnce({
+      records: [{ policy_version_id: versionId, department_ids: [policyId], role_codes: [],
+        user_groups: [], organizational_scope: 'Historical scope', rationale: 'Original scope rationale',
+        reference_basis: 'Original reference' }], departments: [],
+    });
     vi.mocked(policyComplianceRepository.findPolicyVersionHistory).mockResolvedValue(record);
     const result = await policyComplianceService.getPolicyVersionHistory(
       userId,
@@ -74,6 +79,7 @@ describe('policy version history service', () => {
     expect(result).toMatchObject({
       policyId,
       version: { id: versionId, content: 'Official policy content', status: 'archived' },
+      applicability: { departments: [{ id: policyId, code: null, name: null }], organizationalScope: 'Historical scope' },
     });
   });
 
