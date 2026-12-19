@@ -31,27 +31,40 @@ const eventSelect = {
 export type DetectionEvent = Prisma.normalized_eventsGetPayload<{ select: typeof eventSelect }>;
 export type PendingEventScope = 'ALL' | 'WAZUH_REALTIME';
 
+// These values can describe a missing network address, so they must not link
+// unrelated users when detection builds behavioral history.
+const nonIdentifyingSourceIps = new Set([
+  '0.0.0.0',
+  '::',
+  '::0',
+  '0:0:0:0:0:0:0:0',
+  'unknown',
+]);
+
+function temporalIdentity(event: DetectionEvent): Prisma.normalized_eventsWhereInput | null {
+  const accountIdentifier = event.account_identifier?.trim();
+  if (accountIdentifier) return { account_identifier: accountIdentifier };
+
+  const sourceIp = event.source_ip?.trim();
+  if (!sourceIp || nonIdentifyingSourceIps.has(sourceIp.toLowerCase())) return null;
+
+  return { source_ip: sourceIp };
+}
+
 export const anomalyDetectionRepository = {
   // Load up to 60 minutes of related events. The ML service uses this data to
   // build the 1, 5, 15 and 60-minute views.
   async findMlTemporalContext(event: DetectionEvent) {
-    // Without an account or source IP, we cannot tell which past events belong
-    // to the same user or connection.
-    if (!event.account_identifier && !event.source_ip) return [];
-    const relatedIdentities: Prisma.normalized_eventsWhereInput[] = [];
-    if (event.account_identifier) {
-      relatedIdentities.push({ account_identifier: event.account_identifier });
-    }
-    if (event.source_ip) {
-      relatedIdentities.push({ source_ip: event.source_ip });
-    }
-    // Use only events from the same source and family, for the same account or
-    // source IP. This avoids mixing unrelated activity.
+    // Prefer the account because shared, NAT or placeholder IP addresses do not
+    // identify one user. Use a meaningful source IP only when no account exists.
+    const identity = temporalIdentity(event);
+    if (!identity) return [];
+
     return prisma.normalized_events.findMany({
       where: {
         event_source_id: event.event_source_id,
         event_family: event.event_family,
-        OR: relatedIdentities,
+        ...identity,
         occurred_at: {
           gte: new Date(event.occurred_at.getTime() - 60 * 60_000),
           lte: event.occurred_at,
