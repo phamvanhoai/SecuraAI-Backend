@@ -2895,7 +2895,7 @@ export const openApiSpec = {
         tags: ['Policy Management'],
         summary: 'View a published policy version from history',
         description:
-          'Returns content and audit metadata for one published or superseded V2 policy version to an active Admin or Security Officer.',
+          'Returns content and audit metadata for one published or superseded V2 policy version to an active Admin or Security Officer. Includes nullable applicability: departments (id, nullable code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis from this version. Missing legacy applicability is null; reading permissions are unchanged.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -2925,7 +2925,7 @@ export const openApiSpec = {
         tags: ['Policy Management'],
         summary: 'List owned published policies',
         description:
-          'Returns current published V2 policy versions owned by the active Security Officer, including content and publication details.',
+          'Returns current published V2 policy versions owned by the active Security Officer, including content and publication details. Includes nullable applicability: departments (id, nullable code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis from this version. Missing legacy applicability is null; reading permissions are unchanged.',
         security: [{ bearerAuth: [] }],
         responses: {
           '200': { description: 'Owned published policy versions' },
@@ -2968,7 +2968,7 @@ export const openApiSpec = {
         tags: ['Policy Management'],
         summary: 'View a published policy version',
         description:
-          'Returns the content and details of the current published V2 policy version to any active Employee. Includes acknowledgedAt for this version and nullable previousAcknowledgement { versionId, versionNumber, acknowledgedAt } for the latest superseded published version this Employee confirmed. Earlier confirmations are retained, never transferred to a new version. A draft replacement is not exposed here.',
+          'Returns the content and details of the current published V2 policy version to any active Employee. Includes acknowledgedAt for this version and nullable previousAcknowledgement { versionId, versionNumber, acknowledgedAt } for the latest superseded published version this Employee confirmed. Earlier confirmations are retained, never transferred to a new version. A draft replacement is not exposed here. Includes nullable applicability: departments (id, nullable code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis from this version. Missing legacy applicability is null; reading permissions are unchanged.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -3105,7 +3105,7 @@ export const openApiSpec = {
         tags: ['Policy Management'],
         summary: 'Create a policy draft',
         description:
-          'Creates a V2 policy and its first draft version in one transaction. Requires an active Security Officer account.',
+          'Creates a V2 policy and its first draft version in one transaction. Requires an active Security Officer account. New codes must be ISP-001 through ISP-999; outer whitespace is trimmed and letters uppercased before validation. Existing policy codes are preserved. Duplicate codes return 409.',
         security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
@@ -3118,9 +3118,10 @@ export const openApiSpec = {
                 properties: {
                   policyCode: {
                     type: 'string',
-                    minLength: 2,
-                    maxLength: 50,
-                    pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$',
+                    minLength: 7,
+                    maxLength: 7,
+                    pattern: '^[Ii][Ss][Pp]-(?!000$)[0-9]{3}$',
+                    example: 'ISP-001',
                   },
                   title: { type: 'string', minLength: 3, maxLength: 255 },
                   description: { type: 'string', maxLength: 2000 },
@@ -3145,7 +3146,7 @@ export const openApiSpec = {
         tags: ['Policies'],
         summary: 'View an owned policy draft',
         description:
-          'Active Security Officer only. Requires both draft authorship and policy ownership, matching drafts/mine. Both policy and version must remain DRAFT. Missing, inaccessible, mismatched or no-longer-draft records return 404. Read-only; no status changes.',
+          'Active Security Officer only. Requires both draft authorship and policy ownership, matching drafts/mine. Both policy and version must remain DRAFT. Missing, inaccessible, mismatched or no-longer-draft records return 404. Read-only; no status changes. Includes nullable applicability with departments (id/code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis saved for this version; null means no scope has been defined.',
         security: [{ bearerAuth: [] }],
         parameters: ['policyId', 'versionId'].map((name) => ({
           name,
@@ -3184,7 +3185,7 @@ export const openApiSpec = {
         tags: ['Policies'],
         summary: 'Edit an owned policy draft',
         description:
-          'Updates policy metadata and draft-version content for an active Security Officer who owns and authored the V2 draft. Only DRAFT policies and versions are editable.',
+          'Updates policy metadata and draft-version content for an active Security Officer who owns and authored the V2 draft. Only DRAFT policies and versions are editable. Includes nullable applicability with departments (id/code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis saved for this version; null means no scope has been defined.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -3445,7 +3446,7 @@ export const openApiSpec = {
         tags: ['Policies'],
         summary: 'Define applicability for an owned policy draft',
         description:
-          'Records departments, fixed roles, user-group labels, organizational scope, rationale and reference basis before review.',
+          'Records departments, fixed roles, user-group labels, organizational scope, rationale and reference basis before review. User groups allow at most 200 names of 1 to 100 characters each; duplicate trimmed names are rejected case-insensitively with 422, never silently merged.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {
@@ -3545,7 +3546,7 @@ export const openApiSpec = {
         tags: ['Policies'],
         summary: 'List policy drafts owned by the current Security Officer',
         description:
-          'Returns a bounded, searchable page of V2 draft policy versions owned and authored by the active Security Officer. Each item includes revisionRequest (PolicyRevisionRequest schema): latest saved request for this version, or null. Feedback is retained after edits.',
+          'Returns a bounded, searchable page of V2 draft policy versions owned and authored by the active Security Officer. Each item includes revisionRequest (PolicyRevisionRequest schema): latest saved request for this version, or null. Feedback is retained after edits. Includes nullable applicability with departments (id/code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis saved for this version; null means no scope has been defined.',
         security: [{ bearerAuth: [] }],
         parameters: [
           { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, default: 1 } },
@@ -3612,7 +3613,7 @@ export const openApiSpec = {
         tags: ['Policy Management'],
         summary: 'View a submitted policy draft',
         description:
-          'Returns the content and details of a V2 policy version submitted for review. Requires an active Admin account.',
+          'Returns the content and details of a V2 policy version submitted for review. Requires an active Admin account. Includes nullable applicability with departments (id/code/name), roleCodes, userGroups, organizationalScope, rationale and referenceBasis saved for this version; null means no scope has been defined.',
         security: [{ bearerAuth: [] }],
         parameters: [
           {

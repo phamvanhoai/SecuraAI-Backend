@@ -1,9 +1,9 @@
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { beforeEach, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ actor: vi.fn(), findFirst: vi.fn() }));
+const mocks = vi.hoisted(() => ({ actor: vi.fn(), findFirst: vi.fn(), scopes: vi.fn() }));
 vi.mock('../src/database/prisma.js', () => ({
-  prisma: { users: { findUnique: mocks.actor }, policy_versions: { findFirst: mocks.findFirst } },
+  prisma: { users: { findUnique: mocks.actor }, policy_versions: { findFirst: mocks.findFirst }, policy_applicabilities: { findMany: mocks.scopes } },
 }));
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
@@ -44,6 +44,7 @@ const token = jwt.sign({ type: 'access' }, env.JWT_ACCESS_SECRET, {
 });
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.scopes.mockResolvedValue([]);
   mocks.actor.mockResolvedValue({ role: 'SECURITY_OFFICER', status: 'ACTIVE' });
   mocks.findFirst.mockResolvedValue(draft);
 });
@@ -83,6 +84,13 @@ it('serves detail through the real route, service and scoped repository instead 
 it('requires authentication', async () => {
   expect((await request(app).get(url)).status).toBe(401);
   expect(mocks.findFirst).not.toHaveBeenCalled();
+});
+it('returns saved applicability in draft details before submission', async () => {
+  mocks.scopes.mockResolvedValue([{ policy_version_id: versionId, department_ids: [], role_codes: ['EMPLOYEE'],
+    user_groups: ['Remote users'], organizational_scope: 'Vietnam office', rationale: 'Remote access protection', reference_basis: 'ISO 27001' }]);
+  const response = await request(app).get(url).auth(token, { type: 'bearer' });
+  expect(response.status).toBe(200);
+  expect(response.body.data.applicability).toMatchObject({ organizationalScope: 'Vietnam office', roleCodes: ['EMPLOYEE'], referenceBasis: 'ISO 27001' });
 });
 it('includes the latest saved revision feedback with its author and timestamp', async () => {
   mocks.findFirst.mockResolvedValue({

@@ -19,11 +19,15 @@ export const definePolicyApplicabilityBodySchema = z
       .max(4)
       .default([])
       .transform((values) => [...new Set(values)]),
+    // Trim spaces and reject duplicate names. IT and it count as the same name.
     userGroups: z
       .array(z.string().trim().min(1).max(100))
       .max(200)
       .default([])
-      .transform((values) => [...new Set(values)]),
+      .refine(
+        (names) => new Set(names.map((name) => name.toLowerCase())).size === names.length,
+        'Remove duplicate group names before saving (names are case-insensitive).',
+      ),
     organizationalScope: z.string().trim().max(2000).nullable().default(null),
     rationale: z.string().trim().min(20).max(2000),
     referenceBasis: z.string().trim().min(5).max(2000),

@@ -195,6 +195,18 @@ function mapPolicyReview(version: PolicyReviewRecord) {
   };
 }
 
+// Use each version's saved scope. Keep the department ID if its name is unavailable.
+async function publicationApplicabilities(versionIds: string[]) {
+  const { records, departments } = await policyComplianceRepository.findPublicationApplicabilities(versionIds);
+  const byId = new Map(departments.map((department) => [department.id, department]));
+  return new Map(records.map((record) => [record.policy_version_id, {
+    departments: record.department_ids.map((id) => byId.get(id) ?? { id, code: null, name: null }),
+    roleCodes: record.role_codes, userGroups: record.user_groups,
+    organizationalScope: record.organizational_scope, rationale: record.rationale,
+    referenceBasis: record.reference_basis,
+  }]));
+}
+
 export const policyComplianceService = {
   // Read version applicability and department options for the author or policy owner.
   async getApplicability(userId: string, policyId: string, versionId: string) {
@@ -286,7 +298,9 @@ export const policyComplianceService = {
       throw new AppError(404, 'POLICY_VERSION_NOT_FOUND', 'Published policy version not found');
     }
     const summary = mapPolicyVersionHistory(version);
+    const applicability = (await publicationApplicabilities([version.id])).get(version.id) ?? null;
     return {
+      applicability,
       policyId: summary.policyId,
       policyCode: summary.policyCode,
       title: summary.title,
@@ -392,6 +406,10 @@ export const policyComplianceService = {
     if (actor.role !== 'SECURITY_OFFICER')
       throw new AppError(403, 'FORBIDDEN', 'Security Officer role required');
     const policies = await policyComplianceRepository.listOwnedPublishedPolicies(userId);
+    const scopes = await publicationApplicabilities(policies.flatMap((policy) => {
+      const version = policy.policy_versions_policies_current_published_version_idTopolicy_versions;
+      return version ? [version.id] : [];
+    }));
     return policies.map((policy) => {
       const version = policy.policy_versions_policies_current_published_version_idTopolicy_versions;
       if (!version) throw new Error('Published policy has no current published version');
@@ -401,6 +419,7 @@ export const policyComplianceService = {
         title: policy.title,
         description: policy.description,
         currentVersion: version.version_number,
+        applicability: scopes.get(version.id) ?? null,
         content: version.content,
         changeSummary: version.change_summary,
         publishedAt: version.published_at,
@@ -468,6 +487,7 @@ export const policyComplianceService = {
       policyCode: policy.policy_code,
       title: policy.title,
       description: policy.description,
+      applicability: (await publicationApplicabilities([version.id])).get(version.id) ?? null,
       version: {
         id: version.id,
         versionNumber: version.version_number,
@@ -660,7 +680,8 @@ export const policyComplianceService = {
       throw new AppError(403, 'FORBIDDEN', 'Security Officer role required');
     const draft = await policyComplianceRepository.findOwnDraftDetail(userId, policyId, versionId);
     if (!draft) throw new AppError(404, 'POLICY_DRAFT_NOT_FOUND', 'Policy draft not found');
-    return mapOwnedPolicyDraft(draft);
+    return { ...mapOwnedPolicyDraft(draft),
+      applicability: (await publicationApplicabilities([draft.id])).get(draft.id) ?? null };
   },
 
   // Check draft ownership and status before applying editable fields.
@@ -701,7 +722,8 @@ export const policyComplianceService = {
           'POLICY_DRAFT_CHANGED',
           'The policy draft changed before it could be updated',
         );
-      return mapOwnedPolicyDraft(updated);
+      return { ...mapOwnedPolicyDraft(updated),
+        applicability: (await publicationApplicabilities([updated.id])).get(updated.id) ?? null };
     } catch (error: unknown) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new AppError(
@@ -791,8 +813,9 @@ export const policyComplianceService = {
     if (actor.role !== 'SECURITY_OFFICER')
       throw new AppError(403, 'FORBIDDEN', 'Security Officer role required');
     const [total, drafts] = await policyComplianceRepository.listOwnDrafts(userId, query);
+    const scopes = await publicationApplicabilities(drafts.map((draft) => draft.id));
     return {
-      items: drafts.map(mapOwnedPolicyDraft),
+      items: drafts.map((draft) => ({ ...mapOwnedPolicyDraft(draft), applicability: scopes.get(draft.id) ?? null })),
       pagination: {
         page: query.page,
         limit: query.limit,
@@ -823,6 +846,7 @@ export const policyComplianceService = {
     if (!version) {
       throw new AppError(404, 'POLICY_DRAFT_NOT_FOUND', 'Submitted policy draft not found');
     }
-    return mapPolicyReview(version);
+    return { ...mapPolicyReview(version),
+      applicability: (await publicationApplicabilities([version.id])).get(version.id) ?? null };
   },
 };

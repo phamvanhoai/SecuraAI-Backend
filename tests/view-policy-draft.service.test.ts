@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/modules/policy-compliance-control/policy-compliance.repository.js', () => ({
   policyComplianceRepository: {
-    findActor: vi.fn(),
+    findActor: vi.fn(), findPublicationApplicabilities: vi.fn().mockResolvedValue({records: [], departments: []}),
     listReviewableDrafts: vi.fn(),
     findReviewableDraft: vi.fn(),
   },
@@ -64,6 +64,10 @@ describe('view submitted policy draft service', () => {
   });
 
   it('returns the submitted version content and details', async () => {
+    vi.mocked(policyComplianceRepository.findPublicationApplicabilities).mockResolvedValueOnce({ records: [{
+      policy_version_id: versionId, department_ids: [], role_codes: ['EMPLOYEE'], user_groups: [],
+      organizational_scope: 'Submitted scope', rationale: 'Review this scope', reference_basis: 'ISO 27001',
+    }], departments: [] });
     vi.mocked(policyComplianceRepository.findReviewableDraft).mockResolvedValue({
       id: versionId,
       policy_id: policyId,
@@ -87,6 +91,7 @@ describe('view submitted policy draft service', () => {
       policyId,
       policyCode: 'ISP-001',
       version: { id: versionId, content: 'Required controls', status: 'in_review' },
+      applicability: { organizationalScope: 'Submitted scope', referenceBasis: 'ISO 27001' },
     });
   });
 

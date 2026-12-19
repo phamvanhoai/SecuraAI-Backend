@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/modules/policy-compliance-control/policy-compliance.repository.js', () => ({
   policyComplianceRepository: {
-    findActor: vi.fn(),
+    findActor: vi.fn(), findPublicationApplicabilities: vi.fn().mockResolvedValue({records: [], departments: []}),
     findDraftForEdit: vi.fn(),
     editDraft: vi.fn(),
   },
