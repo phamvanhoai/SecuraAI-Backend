@@ -282,12 +282,12 @@ export const controlEvidenceRepository = {
             'EVIDENCE_FUTURE_COLLECTION',
             'Collection time cannot be in the future',
           );
-        // An optional expiry must be after both collection time and the current time.
-        if (validUntil && (validUntil <= now || validUntil <= collectedAt))
+        // New Evidence needs an expiry after now and within 90 days of collection.
+        if (!validUntil || validUntil <= now || validUntil <= collectedAt || validUntil.getTime() > collectedAt.getTime() + 90 * 86_400_000)
           throw new AppError(
             422,
             'EVIDENCE_INVALID_VALIDITY',
-            'Validity must end after collection and the current time',
+            'Validity is required, must end after collection and the current time, and within 90 days of collection',
           );
         // Serialize matching document/version checks; still reject only visible duplicates.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${input.documentUrl}|${collectedAt.toISOString()}`}))`;
@@ -397,12 +397,12 @@ export const controlEvidenceRepository = {
             'EVIDENCE_FUTURE_COLLECTION',
             'Collection time cannot be in the future',
           );
-        // An optional expiry must be after both collection time and the current time.
-        if (validUntil && (validUntil <= now || validUntil <= collectedAt))
+        // New Evidence needs an expiry after now and within 90 days of collection.
+        if (!validUntil || validUntil <= now || validUntil <= collectedAt || validUntil.getTime() > collectedAt.getTime() + 90 * 86_400_000)
           throw new AppError(
             422,
             'EVIDENCE_INVALID_VALIDITY',
-            'Validity must end after collection and the current time',
+            'Validity is required, must end after collection and the current time, and within 90 days of collection',
           );
         // Lock by file hash so concurrent uploads of the same content do not bypass the duplicate check.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.sha256}))`;

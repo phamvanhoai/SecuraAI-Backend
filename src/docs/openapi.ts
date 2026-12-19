@@ -245,6 +245,44 @@ export const openApiSpec = {
         },
       },
     },
+    '/risks/{riskId}/vulnerabilities/{vulnerabilityId}': {
+      patch: {
+        tags: ['Risks'],
+        summary: 'Update an identified vulnerability',
+        security: [{ bearerAuth: [] }],
+        description:
+          'Active Security Officer required. Requires OPEN/UNDER_TREATMENT, no pending acceptance and matching expectedUpdatedAt. Synchronizes Vulnerability Controls and adds selected Controls to the Risk. A removed Control is unlinked from the Risk only when no Vulnerability and no treatment plan of that same Risk references it. Plans of every status retain their references. Other Risk links, Control records, Evidence, assessments and audit history are preserved. All writes and the before/after audit share the Risk-locked transaction. Existing orphan links are not bulk-cleaned; only Controls removed by this update are considered.',
+        parameters: [
+          { name: 'riskId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'vulnerabilityId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object', additionalProperties: false,
+                required: ['name', 'description', 'controlIds', 'expectedUpdatedAt'],
+                properties: {
+                  name: { type: 'string', minLength: 2, maxLength: 100 },
+                  description: { type: 'string', minLength: 20, maxLength: 2000 },
+                  controlIds: { type: 'array', maxItems: 50, uniqueItems: true, items: { type: 'string', format: 'uuid' } },
+                  expectedUpdatedAt: { type: 'string', format: 'date-time' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': { description: 'Updated Vulnerability and its current Controls' },
+          '401': { description: 'Authentication required' },
+          '403': { description: 'Security Officer required' },
+          '404': { description: 'Risk or Vulnerability not found' },
+          '409': { description: 'Pending acceptance, locked Risk, stale data or duplicate Vulnerability' },
+          '422': { description: 'Invalid input or Control selection' },
+        },
+      },
+    },
     '/risks/{riskId}/threats/{threatId}': {
       patch: {
         tags: ['Risks'],
@@ -306,7 +344,7 @@ export const openApiSpec = {
         summary: 'Submit risk acceptance',
         security: [{ bearerAuth: [] }],
         description:
-          'Active assigned Risk Owner only. Locks Risk and related Controls. Requires OPEN/UNDER_TREATMENT, no pending request, eligible plan, current inherent/residual context including Threat/Vulnerability edits, and current applicable implemented Control assessments with valid Evidence. Records a fresh residual assessment and an immutable acceptance audit basis; never changes plan status or its source assessment. Stores versioned Asset classification/context and Evidence metadata/link fingerprints in the existing submission audit. Optional legacy treatmentPlanStatus must match the stored status. Appetite/tolerance exceedance is disclosed for approver review, not automatically rejected. Validity is an inclusive calendar date in Asia/Ho_Chi_Minh (UTC+7); today is allowed and expiry starts at the next Vietnam midnight. After opening review, a new residual assessment and Complete Risk Review are required before submission. An open review returns HTTP 409 RISK_REVIEW_IN_PROGRESS. A review_date before today in Asia/Ho_Chi_Minh returns 409 RISK_REVIEW_OVERDUE, including when submission crosses midnight; a date equal to today remains eligible. Missing review_date is not treated as overdue. Detail exposes canSubmit=false and the completion instruction. Ongoing treatment and assessment actions remain available subject to their existing checks.',
+          'Active assigned Risk Owner only. Locks Risk and related Controls. Requires OPEN/UNDER_TREATMENT, no pending request, eligible plan, current inherent/residual context including Threat/Vulnerability edits, and current applicable implemented Control assessments with valid Evidence. Records a fresh residual assessment and an immutable acceptance audit basis; never changes plan status or its source assessment. Stores versioned Asset classification/context and Evidence metadata/link fingerprints in the existing submission audit. Optional legacy treatmentPlanStatus must match the stored status. Appetite/tolerance exceedance is disclosed for approver review, not automatically rejected. Validity must not exceed the recorded Risk review date (422 INVALID_VALID_UNTIL). Validity is an inclusive calendar date in Asia/Ho_Chi_Minh (UTC+7); today is allowed and expiry starts at the next Vietnam midnight. After opening review, a new residual assessment and Complete Risk Review are required before submission. An open review returns HTTP 409 RISK_REVIEW_IN_PROGRESS. A review_date before today in Asia/Ho_Chi_Minh returns 409 RISK_REVIEW_OVERDUE, including when submission crosses midnight; a date equal to today remains eligible. Missing review_date is not treated as overdue. Detail exposes canSubmit=false and the completion instruction. Ongoing treatment and assessment actions remain available subject to their existing checks.',
         parameters: [
           {
             name: 'riskId',

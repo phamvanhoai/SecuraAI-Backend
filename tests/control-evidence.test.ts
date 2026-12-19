@@ -52,7 +52,7 @@ const input = {
   description: 'Ten administrative accounts were tested; all required MFA.',
   documentUrl: 'https://docs.example.test/reports/mfa',
   collectedAt: past.toISOString(),
-  validUntil: null,
+  validUntil: future.toISOString(),
 };
 const item = {
   id: evidenceId,
@@ -254,7 +254,7 @@ describe('Add Evidence transactions', () => {
     expect(tx.evidence_items.create).not.toHaveBeenCalled();
   });
   it('replays an identical request without extra evidence/link/audit', async () => {
-    tx.evidence_items.findUnique.mockResolvedValue(item);
+    tx.evidence_items.findUnique.mockResolvedValue({ ...item, valid_until: future });
     tx.control_evidence_links.findUnique.mockResolvedValue({ linked_by: actorId });
     expect(await controlEvidenceService.add(actorId, controlId, input)).toMatchObject({
       created: false,
@@ -476,7 +476,7 @@ describe('Evidence HTTP contracts', () => {
       .field('source', input.source)
       .field('description', input.description)
       .field('collectedAt', input.collectedAt)
-      .field('validUntil', '')
+      .field('validUntil', input.validUntil)
       .attach('file', Buffer.from('%PDF-1.7 test'), {
         filename: 'mfa-report.pdf',
         contentType: 'application/pdf',
@@ -533,4 +533,11 @@ describe('Evidence HTTP contracts', () => {
       ).status,
     ).toBe(404);
   });
+});
+
+it.each([null, new Date(past.getTime() + 90 * 86_400_000 + 1).toISOString()])('rejects missing or over-90-day expiry on creation: %s', async (validUntil) => {
+  expect(addControlEvidenceSchema.safeParse({ ...input, validUntil }).success).toBe(false);
+  await expect(controlEvidenceService.add(actorId, controlId, { ...input, validUntil }))
+    .rejects.toMatchObject({ code: 'EVIDENCE_INVALID_VALIDITY' });
+  expect(tx.evidence_items.create).not.toHaveBeenCalled();
 });

@@ -131,7 +131,7 @@ describe('acceptance submission', () => {
   });
   it.each(['2026-10-14', '2026-10-15'])('allows submission on/before review day %s', async (reviewDate) => {
     db.risks.findUnique.mockResolvedValue({ ...risk, review_date: new Date(reviewDate) });
-    await expect(riskRegisterRepository.submitAcceptance('risk', 'owner', input)).resolves.toMatchObject({ kind: 'submitted' });
+    await expect(riskRegisterRepository.submitAcceptance('risk', 'owner', { ...input, validUntil: '2026-10-14' })).resolves.toMatchObject({ kind: 'submitted' });
   });
   it('checks overdue again if submission spans midnight in Vietnam', async () => {
     db.risks.findUnique.mockResolvedValue({ ...risk, review_date: new Date('2026-10-14') });
@@ -143,7 +143,7 @@ describe('acceptance submission', () => {
       }
       return [];
     });
-    await expect(riskRegisterRepository.submitAcceptance('risk', 'owner', input)).resolves.toEqual({ kind: 'review_overdue' });
+    await expect(riskRegisterRepository.submitAcceptance('risk', 'owner', { ...input, validUntil: '2026-10-14' })).resolves.toEqual({ kind: 'review_overdue' });
     expect(db.risk_acceptances.create).not.toHaveBeenCalled();
   });
   it('captures Asset and Evidence fingerprints in the submitted audit under source locks', async () => {
@@ -443,3 +443,11 @@ describe('opening review', () => {
     });
   });
 });
+
+ it('rejects acceptance beyond the Risk review date before any writes', async () => {
+  db.risks.findUnique.mockResolvedValue({ ...risk, review_date: new Date('2026-12-31T00:00:00Z') });
+  await expect(riskRegisterRepository.submitAcceptance('risk', 'owner', input))
+    .rejects.toMatchObject({ code: 'INVALID_VALID_UNTIL' });
+  expect(db.risk_assessments.create).not.toHaveBeenCalled();
+  expect(db.risk_acceptances.create).not.toHaveBeenCalled();
+ });
