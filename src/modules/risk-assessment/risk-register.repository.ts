@@ -921,6 +921,29 @@ export const riskRegisterRepository = {
           skipDuplicates: true,
         });
 
+        // Remove only Controls dropped from this Vulnerability, not unrelated Risk links.
+        const removedControlIds = current.risk_vulnerability_controls
+          .map(({ control_id }) => control_id)
+          .filter((id) => !input.controlIds.includes(id));
+        if (removedControlIds.length) {
+          // Keep Controls used by another Vulnerability or any Plan of this Risk.
+          // Plan history, Evidence and Control assessments must remain intact.
+          await database.control_risk_links.deleteMany({
+            where: {
+              risk_id: riskId,
+              control_id: { in: removedControlIds },
+              security_controls: {
+                risk_vulnerability_controls: {
+                  none: { risk_vulnerabilities: { risk_id: riskId } },
+                },
+                risk_treatment_plan_controls: {
+                  none: { risk_treatment_plans: { risk_id: riskId } },
+                },
+              },
+            },
+          });
+        }
+
         const changedAt = await contextWriteTime(database);
         const vulnerability = await database.risk_vulnerabilities.update({
           where: { id: vulnerabilityId },
@@ -1951,6 +1974,11 @@ export const riskRegisterRepository = {
         // Complete the overdue Risk review before acceptance can proceed.
         if (riskReviewOverdue(risk.review_date, submissionTime))
           return { kind: 'review_overdue' as const };
+        // The acceptance must end no later than this Risk's next review date.
+        if (risk.review_date && input.validUntil > risk.review_date.toISOString().slice(0, 10))
+          throw new AppError(422, 'INVALID_VALID_UNTIL', 'Acceptance validity must not exceed the Risk review date.');
+        if (input.validUntil < vietnamDate(submissionTime))
+          throw new AppError(422, 'INVALID_VALID_UNTIL', 'Acceptance validity must be today or later in Vietnam time (UTC+7).');
         // The selected Plan must belong to this Risk and be eligible for acceptance.
         if (!risk.risk_treatment_plans[0]) return { kind: 'invalid_plan' as const };
         const selectedPlan = risk.risk_treatment_plans[0];
@@ -2041,6 +2069,8 @@ export const riskRegisterRepository = {
         // Complete the overdue Risk review before acceptance can proceed.
         if (riskReviewOverdue(risk.review_date, assessedAt))
           return { kind: 'review_overdue' as const };
+        if (input.validUntil < vietnamDate(assessedAt))
+          throw new AppError(422, 'INVALID_VALID_UNTIL', 'Acceptance validity must be today or later in Vietnam time (UTC+7).');
         // Append a fresh residual assessment; keep all earlier assessments.
         const assessment = await database.risk_assessments.create({
           data: {
