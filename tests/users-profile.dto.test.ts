@@ -67,4 +67,33 @@ describe('V2 user profile validation', () => {
       ).toBe(false);
     },
   );
+
+  it.each(['SEV-123456', 'DEV123456', 'EMP-01'])(
+    'accepts employee codes with up to 3 letters and 6 digits (%s)',
+    (employeeCode) => {
+      expect(
+        createUserBodySchema.safeParse({
+          email: 'user@example.com',
+          fullName: 'Test User',
+          employeeCode,
+          role: 'EMPLOYEE',
+        }).success,
+      ).toBe(true);
+    },
+  );
+
+  it.each(['ABCD-123', 'SEV-1234567', 'SEV-0021111111111111111112', '123456'])(
+    'rejects employee codes exceeding 3 letters or 6 digits (%s)',
+    (employeeCode) => {
+      expect(
+        updateUserBodySchema.safeParse({
+          fullName: 'Test User',
+          phone: null,
+          employeeCode,
+          departmentId: null,
+          status: 'ACTIVE',
+        }).success,
+      ).toBe(false);
+    },
+  );
 });

@@ -79,6 +79,7 @@ export async function renderInvestigationLogPdf(
     [
       ['Export ID', metadata.exportId],
       ['Generated at (UTC)', metadata.generatedAt],
+      ['Generated at (local)', `${formatLocal(metadata.generatedAt)} ${metadata.displayTimeZone}`],
       ['Display time zone', metadata.displayTimeZone],
       ['Record count', String(metadata.recordCount)],
       ['Exported by', metadata.exportedBy.name],
