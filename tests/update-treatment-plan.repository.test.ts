@@ -117,6 +117,32 @@ describe('treatment plan and Risk status synchronization', () => {
     expect(db.risk_treatment_actions.create).toHaveBeenCalled();
     expect(db.audit_logs.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ after_data: expect.objectContaining({ changeReason: request.changeReason }) }) }));
   });
+  it.each(['pending', 'in_progress', 'completed', 'cancelled'] as const)(
+    'uses consistent timestamps for a newly added %s Action', async (status) => {
+      db.risk_treatment_plans.findUnique.mockResolvedValue(plan('ACTIVE', 'UNDER_TREATMENT'));
+      const request = input('active');
+      const due = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+      // Simulate the database time checks from the reported failure, not only a successful mock.
+      db.risk_treatment_actions.create.mockImplementation(async ({ data }: { data: {
+        created_at: Date; updated_at: Date; completed_at: Date | null; status: string;
+      } }) => {
+        expect(data.created_at).toBeInstanceOf(Date);
+        expect(data.updated_at.getTime()).toBe(data.created_at.getTime());
+        if (data.status === 'COMPLETED') {
+          expect(data.completed_at).toBeInstanceOf(Date);
+          expect(data.completed_at?.getTime()).toBe(data.created_at.getTime());
+        } else expect(data.completed_at).toBeNull();
+        return {};
+      });
+      await expect(riskRegisterRepository.updateTreatmentPlan(planId, actorId, {
+        ...request, targetDate: due,
+        actions: [...request.actions, {
+          title: 'Additional verification', assignedToUserId: actorId, dueDate: due, status,
+        }],
+      })).resolves.toMatchObject({ kind: 'updated' });
+      expect(db.risk_treatment_actions.create).toHaveBeenCalledOnce();
+    },
+  );
   it('blocks pending acceptance before writing actions', async () => {
     db.risk_treatment_plans.findUnique.mockResolvedValue(plan('ACTIVE', 'UNDER_TREATMENT'));
     db.risk_acceptances.count.mockResolvedValue(1);
