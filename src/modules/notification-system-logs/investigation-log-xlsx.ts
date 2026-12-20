@@ -53,7 +53,9 @@ export async function renderInvestigationLogXlsx(
 
   const metadataRows: Array<[string, string]> = [
     ['Schema version', metadata.schemaVersion], ['Export ID', metadata.exportId],
-    ['Generated at (UTC)', metadata.generatedAt], ['Display time zone', metadata.displayTimeZone],
+    ['Generated at (UTC)', metadata.generatedAt],
+    ['Generated at (local)', `${formatLocal(metadata.generatedAt)} ${metadata.displayTimeZone}`],
+    ['Display time zone', metadata.displayTimeZone],
     ['Exported by', metadata.exportedBy.name], ['Exporter email', metadata.exportedBy.email],
     ['Exporter role', metadata.exportedBy.role], ['Purpose', metadata.purpose],
     ['Scope', metadata.scope], ['Source', `${metadata.sourceSystem} · ${metadata.sourceDataset}`],
@@ -69,14 +71,14 @@ export async function renderInvestigationLogXlsx(
     report.getCell(`B${row}`).value = value;
     report.getCell(`B${row}`).font = { size: 9, color: { argb: navy } };
   });
-  const filterRow = 18;
+  const filterRow = 19;
   report.getCell(`A${filterRow}`).value = 'APPLIED FILTERS';
   styleSection(report.getCell(`A${filterRow}`));
   report.mergeCells(`B${filterRow}:O${filterRow}`);
   report.getCell(`B${filterRow}`).value = Object.keys(filters).length ? JSON.stringify(filters) : 'No filters applied';
   report.getCell(`B${filterRow}`).font = { size: 9, color: { argb: navy } };
 
-  const headerRow = 20;
+  const headerRow = 21;
   const headers = ['Log ID', 'Occurred (UTC)', 'Occurred (local)', 'Event type', 'Source', 'Source IP', 'Actor', 'Actor email', 'Actor type', 'Status', 'Resource type', 'Resource ID', 'Correlation ID', 'Error code', 'Duration (ms)'];
   report.getRow(headerRow).values = headers;
   report.getRow(headerRow).eachCell((cell) => {
