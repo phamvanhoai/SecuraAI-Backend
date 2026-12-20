@@ -1803,10 +1803,19 @@ export const riskRegisterRepository = {
           // Update an existing action by ID; create a new action when no ID was submitted.
           if (item.id)
             await database.risk_treatment_actions.update({ where: { id: item.id }, data });
-          else
+          else {
+            // Use one timestamp so a newly completed Action cannot finish before it is created.
+            const createdAt = new Date();
             await database.risk_treatment_actions.create({
-              data: { ...data, treatment_plan_id: planId },
+              data: {
+                ...data,
+                treatment_plan_id: planId,
+                created_at: createdAt,
+                updated_at: createdAt,
+                completed_at: item.status === 'completed' ? createdAt : null,
+              },
             });
+          }
         }
         await database.risk_treatment_plan_controls.deleteMany({
           where: { treatment_plan_id: planId, control_id: { notIn: input.controlIds } },
