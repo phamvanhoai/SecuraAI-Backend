@@ -174,15 +174,13 @@ function Write-AccountBaseline {
         $floorSeconds = [int64]([Math]::Floor($rawTime.ToUnixTimeSeconds() / 60.0) * 60)
         $windowBaseTime = [DateTimeOffset]::FromUnixTimeSeconds($floorSeconds)
 
-        # ~22% of historical windows include 1-3 benign failed attempts (simulating normal human password typos)
+        # About 22% of historical windows include one isolated failure to model a
+        # normal human typo without accidentally creating an attack-like burst.
         if (-not $CleanOnly -and $failSimEvent -and ((Get-Random -Minimum 1 -Maximum 101) -le 22)) {
             $noisyWindows++
-            $benignFails = if ((Get-Random -Minimum 1 -Maximum 101) -le 75) { 1 } else { Get-Random -Minimum 2 -Maximum 4 }
-            for ($f = 1; $f -le $benignFails; $f++) {
-                $tFail = $windowBaseTime.AddSeconds($f * 4).ToString("yyyy-MM-ddTHH:mm:ss.fff'Z'")
-                Write-SimEvent -SimEvent $failSimEvent -Actor $Actor -Ip $Ip -AppId $AppId -AppName $AppName -OccurredAtUtc $tFail -CustomDelayMs 45
-                $emittedTotal++
-            }
+            $tFail = $windowBaseTime.AddSeconds(4).ToString("yyyy-MM-ddTHH:mm:ss.fff'Z'")
+            Write-SimEvent -SimEvent $failSimEvent -Actor $Actor -Ip $Ip -AppId $AppId -AppName $AppName -OccurredAtUtc $tFail -CustomDelayMs 45
+            $emittedTotal++
         }
 
         # Every baseline window ends with a normal successful login/access event
@@ -191,7 +189,7 @@ function Write-AccountBaseline {
         $emittedTotal++
     }
 
-    Write-Host "     (Da tao $emittedTotal su kien lich su tren $actualWindows cua so, trong do co $noisyWindows cua so co 1-3 loi nham lan)" -ForegroundColor DarkGray
+    Write-Host "     (Da tao $emittedTotal su kien lich su tren $actualWindows cua so, trong do co $noisyWindows cua so co 1 loi nham lan don le)" -ForegroundColor DarkGray
     # Brief pause so Wazuh flushes all baseline history before the live attack/normal events begin
     Start-Sleep -Milliseconds 1500
     return $emittedTotal

@@ -6,6 +6,8 @@ let timer: NodeJS.Timeout | undefined;
 let running = false;
 let rerunRequested = false;
 const scheduledCycleMs = Math.max(60_000, env.ANOMALY_AUTO_DETECTION_INTERVAL_MS);
+// Keep each claimed batch small enough to finish within the 10-minute detection-job lease.
+const automatedBatchSize = 20;
 
 // Drain pending real-time events in batches while preventing overlapping cycles.
 async function drainPendingEvents(): Promise<void> {
@@ -20,9 +22,9 @@ async function drainPendingEvents(): Promise<void> {
     do {
       rerunRequested = false;
       const result = await anomalyDetectionService.runAutomated({
-        maxEvents: 100,
+        maxEvents: automatedBatchSize,
       });
-      if (!result || result.eventsEvaluated < 100) break;
+      if (!result || result.eventsEvaluated < automatedBatchSize) break;
       rerunRequested = true;
     } while (rerunRequested);
   } catch (error: unknown) {
