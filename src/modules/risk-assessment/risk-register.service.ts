@@ -206,6 +206,8 @@ export const riskRegisterService = {
     if (input.validUntil < vietnamDate(new Date()))
       throw new AppError(422, 'INVALID_VALID_UNTIL', 'Acceptance validity must be today or later in Vietnam time (UTC+7)');
     const result = await riskRegisterRepository.submitAcceptance(riskId, userId, input);
+    if (result.kind === 'treatment_plan_incomplete')
+      throw new AppError(422, 'TREATMENT_PLAN_INCOMPLETE', 'Complete the selected treatment plan before submitting acceptance.');
     // Finish the overdue review before moving forward with acceptance.
     if (result.kind === 'review_overdue')
       throw new AppError(409, 'RISK_REVIEW_OVERDUE', OVERDUE_REVIEW_SUBMIT_MESSAGE);
@@ -309,6 +311,8 @@ export const riskRegisterService = {
     if (!actor || actor.status !== 'ACTIVE')
       throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
     const result = await riskRegisterRepository.decideAcceptance(acceptanceId, userId, input);
+    if (result.kind === 'treatment_plan_incomplete')
+      throw new AppError(422, 'TREATMENT_PLAN_INCOMPLETE', 'The selected treatment plan is not completed. Reject this request so the Risk Owner can complete treatment and submit again.');
     // Do not approve while the Risk review is overdue.
     if (result.kind === 'review_overdue')
       throw new AppError(409, 'RISK_REVIEW_OVERDUE', OVERDUE_REVIEW_APPROVAL_MESSAGE);
