@@ -69,9 +69,10 @@ const risk = {
   risk_treatment_plans: [
     {
       id: 'plan',
-      status: 'ACTIVE',
+      status: 'COMPLETED',
+      strategy: 'MITIGATE',
       updated_at: old,
-      risk_treatment_actions: [{ status: 'IN_PROGRESS' }],
+      risk_treatment_actions: [{ status: 'COMPLETED' }],
       risk_assessments: { target_risk: 'LOW' },
     },
   ],
@@ -118,11 +119,22 @@ beforeEach(() => {
   });
   db.risk_acceptances.findUnique.mockResolvedValue(request);
   db.risk_acceptances.update.mockResolvedValue({ ...request, decision: 'APPROVED' });
-  db.risk_treatment_plans.findFirst.mockResolvedValue({ updated_at: old });
+  db.risk_treatment_plans.findFirst.mockResolvedValue({ updated_at: old, status: 'COMPLETED', strategy: 'MITIGATE' });
   db.audit_logs.findFirst.mockResolvedValue(null);
   db.audit_logs.findMany.mockResolvedValue([]);
 });
 describe('acceptance submission', () => {
+  it.each(['AVOID', 'MITIGATE', 'TRANSFER'].flatMap(strategy => ['DRAFT', 'ACTIVE'].map(status => [strategy, status])))('blocks unfinished %s %s before writes', async (strategy, status) => {
+    db.risks.findUnique.mockResolvedValue({ ...risk, risk_treatment_plans: [{ ...risk.risk_treatment_plans[0], strategy, status }] });
+    await expect(riskRegisterRepository.submitAcceptance('risk', 'owner', input)).resolves.toEqual({ kind: 'treatment_plan_incomplete' });
+    expect(db.risk_assessments.create).not.toHaveBeenCalled();
+    expect(db.risk_acceptances.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['AVOID', 'MITIGATE', 'TRANSFER'])('allows completed %s plans to submit', async (strategy) => {
+    db.risks.findUnique.mockResolvedValue({ ...risk, risk_treatment_plans: [{ ...risk.risk_treatment_plans[0], strategy }] });
+    await expect(riskRegisterRepository.submitAcceptance('risk', 'owner', input)).resolves.toMatchObject({ kind: 'submitted' });
+  });
   it('blocks overdue review before writing a new residual or acceptance, even with no review opened', async () => {
     db.risks.findUnique.mockResolvedValue({ ...risk, review_date: new Date('2026-10-13') });
     await expect(riskRegisterRepository.submitAcceptance('risk', 'owner', input)).resolves.toEqual({ kind: 'review_overdue' });
@@ -221,7 +233,7 @@ describe('acceptance submission', () => {
     expect(
       await riskRegisterRepository.submitAcceptance('risk', 'owner', {
         ...input,
-        treatmentPlanStatus: 'completed',
+        treatmentPlanStatus: 'active',
       }),
     ).toEqual({ kind: 'invalid_plan_status' });
   });
@@ -260,6 +272,15 @@ describe('acceptance submission', () => {
   });
 });
 describe('acceptance decision', () => {
+  it.each(['AVOID', 'MITIGATE', 'TRANSFER'].flatMap(strategy => ['DRAFT', 'ACTIVE'].map(status => [strategy, status])))('blocks approval of legacy unfinished %s %s but permits rejection', async (strategy, status) => {
+    db.audit_logs.findFirst.mockResolvedValue({ after_data: { assessmentId: 'residual', treatmentPlanId: 'plan', planUpdatedAt: old.toISOString(), contextBasis, controlBasis: residualControlBasis(links) } });
+    db.risk_treatment_plans.findFirst.mockResolvedValue({ id: 'plan', strategy, status, updated_at: old });
+    await expect(riskRegisterRepository.decideAcceptance('request', 'approver', { decision: 'approved', reason: 'Independent review of treatment.' })).resolves.toEqual({ kind: 'treatment_plan_incomplete' });
+    expect(db.risk_acceptances.update).not.toHaveBeenCalled();
+    expect(db.risks.update).not.toHaveBeenCalled();
+    await expect(riskRegisterRepository.decideAcceptance('request', 'approver', { decision: 'rejected', reason: 'Complete treatment before resubmission.' })).resolves.toMatchObject({ kind: 'decided' });
+  });
+
   it('rejects a granted approver who is the current Risk Owner', async () => {
     db.users.findUnique.mockResolvedValue({ role: 'EMPLOYEE', status: 'ACTIVE', user_access_scopes_user_access_scopes_user_idTousers: [{ id: 'grant' }] });
     db.risk_acceptances.findUnique.mockResolvedValue({ ...request, requested_by: 'another-requester' });
@@ -287,7 +308,7 @@ describe('acceptance decision', () => {
   });
   it.each(['MITIGATE', 'AVOID', 'TRANSFER'])('does not auto-complete a %s plan', async (strategy) => {
     db.audit_logs.findFirst.mockResolvedValue({ after_data: { assessmentId: 'residual', treatmentPlanId: 'plan', planUpdatedAt: old.toISOString(), contextBasis, controlBasis: residualControlBasis(links) } });
-    db.risk_treatment_plans.findFirst.mockResolvedValue({ id: 'plan', strategy, status: 'ACTIVE', updated_at: old });
+    db.risk_treatment_plans.findFirst.mockResolvedValue({ id: 'plan', strategy, status: 'COMPLETED', updated_at: old });
     expect(await riskRegisterRepository.decideAcceptance('request', 'approver', { decision: 'approved', reason: 'Approve after independent review.' })).toMatchObject({ kind: 'decided' });
     expect(db.risk_treatment_plans.update).not.toHaveBeenCalled();
   });
@@ -359,7 +380,7 @@ describe('acceptance decision', () => {
   });
   it('rejects stale plan revision', async () => {
     db.audit_logs.findFirst.mockResolvedValue(basis);
-    db.risk_treatment_plans.findFirst.mockResolvedValue({ updated_at: now });
+    db.risk_treatment_plans.findFirst.mockResolvedValue({ updated_at: now, strategy: 'MITIGATE', status: 'COMPLETED' });
     expect(await riskRegisterRepository.decideAcceptance('request', 'approver', approve)).toEqual({
       kind: 'context_changed',
     });
