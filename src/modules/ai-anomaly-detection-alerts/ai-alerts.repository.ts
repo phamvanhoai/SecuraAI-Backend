@@ -575,18 +575,19 @@ export const aiAlertsRepository = {
     userAgent?: string | undefined;
   }) {
     return prisma.$transaction(async (transaction) => {
-      const updated = await transaction.anomaly_alerts.updateMany({
-        where: {
-          id: input.alertId,
-          explanation_generated_at: input.previousGeneratedAt,
-        },
-        data: {
-          explanation_text: input.explanationText,
-          explanation_generated_at: input.generatedAt,
-          updated_at: input.generatedAt,
-        },
-      });
-      if (updated.count !== 1) return false;
+      // Prisma Date values have millisecond precision, while PostgreSQL may store
+      // microseconds. Compare at the precision that survived the read boundary,
+      // and also require the previous text so real concurrent changes still fail.
+      const updated = await transaction.$queryRaw<Array<{ id: string }>>`
+        UPDATE anomaly_alerts
+        SET explanation_text=${input.explanationText},
+            explanation_generated_at=${input.generatedAt},
+            updated_at=${input.generatedAt}
+        WHERE id=${input.alertId}::uuid
+          AND explanation_text=${input.previousText}
+          AND date_trunc('milliseconds', explanation_generated_at)=${input.previousGeneratedAt}
+        RETURNING id`;
+      if (updated.length !== 1) return false;
       const action = 'REGENERATE_AI_ALERT_EXPLANATION';
       const resourceType = 'AI_ALERT';
       const beforeData = {
