@@ -49,7 +49,7 @@ describe('expired acceptance decision', () => {
       controlId: 'control', assessmentId: 'assessment', effectiveness: 80, assessedAt: '2026-09-01T00:00:00.000Z', implementationStatus: 'IMPLEMENTED', linkedEvidenceIds: ['evidence'],
     }] } });
     db.risk_assessments.findFirst.mockResolvedValue({ id: 'residual' });
-    db.risk_treatment_plans.findFirst.mockResolvedValue({ updated_at: new Date('2026-09-01') });
+    db.risk_treatment_plans.findFirst.mockResolvedValue({ updated_at: new Date('2026-09-01'), strategy: 'MITIGATE', status: 'COMPLETED' });
   });
   it('rejects an expired request without changing its proposed validity date or Risk status', async () => {
     await expect(

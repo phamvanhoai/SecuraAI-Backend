@@ -1991,6 +1991,9 @@ export const riskRegisterRepository = {
         // The selected Plan must belong to this Risk and be eligible for acceptance.
         if (!risk.risk_treatment_plans[0]) return { kind: 'invalid_plan' as const };
         const selectedPlan = risk.risk_treatment_plans[0];
+        // Finish remediation before proposing acceptance; Accept plans have no remediation actions.
+        if (selectedPlan.strategy !== 'ACCEPT' && selectedPlan.status !== 'COMPLETED')
+          return { kind: 'treatment_plan_incomplete' as const };
         // An Accept Plan needs a valid cost comparison and estimation basis.
         if (
           selectedPlan.strategy === 'ACCEPT' &&
@@ -2293,6 +2296,9 @@ export const riskRegisterRepository = {
               },
             }),
           ]);
+          // Legacy Pending requests must also satisfy the completed-treatment rule on approval.
+          if (currentPlan && currentPlan.strategy !== 'ACCEPT' && currentPlan.status !== 'COMPLETED')
+            return { kind: 'treatment_plan_incomplete' as const };
           // An Accept Plan must still have a valid cost comparison and estimation basis.
           if (
             currentPlan?.strategy === 'ACCEPT' &&
